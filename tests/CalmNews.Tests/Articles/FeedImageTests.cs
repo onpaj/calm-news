@@ -35,6 +35,12 @@ public class FeedImageTests
     public void Skips_a_bad_address_for_a_good_one() => Assert.Equal("https://i.cz/a.jpg", Image(
         """<enclosure url="/a.jpg" type="image/jpeg"/><media:content url="https://i.cz/a.jpg"/>"""));
 
+    [Fact]
+    public void Skips_a_tracking_pixel_for_a_photo_of_undeclared_size() => Assert.Equal("https://i.cz/a.jpg", Image("""
+        <enclosure url="https://i.cz/a.jpg" type="image/jpeg"/>
+        <description><![CDATA[<img src="https://stats.cz/p.gif" width="1" height="1"/>Text]]></description>
+        """));
+
     [Theory]
     [InlineData("""<enclosure url="https://i.cz/a.mp3" type="audio/mpeg"/>""")]
     [InlineData("""<media:content url="https://i.cz/a.mp4" type="video/mp4"/>""")]
@@ -43,6 +49,7 @@ public class FeedImageTests
     [InlineData("""<enclosure url="/a.jpg" type="image/jpeg"/>""")]
     [InlineData("""<enclosure url="data:image/png;base64,AA" type="image/png"/>""")]
     [InlineData("""<enclosure url="javascript:alert(1)" type="image/png"/>""")]
+    [InlineData("""<description><![CDATA[<img src="https://stats.cz/p.gif" width="1" height="1"/>Text]]></description>""")]
     [InlineData("")]
     public void Article_without_a_usable_photo_is_kept(string xml) => Assert.Null(Image(xml));
 
