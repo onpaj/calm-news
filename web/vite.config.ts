@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
+import { displayVersion } from './src/version'
 
 const SERVER_PATHS = [/^\/api\//, /^\/feed\.xml/, /^\/mcp/, /^\/health/, /^\/version/]
 
@@ -46,6 +47,8 @@ export default defineConfig({
       },
     }),
   ],
+  // Without the commit, so that the bundle stays the same when only the commit changes.
+  define: { __APP_VERSION__: JSON.stringify(displayVersion(process.env.APP_VERSION)) },
   // No data: URLs, the content security policy allows fonts only from this server.
   build: { assetsInlineLimit: 0 },
   server: { proxy: { '/api': 'http://localhost:5080', '/feed.xml': 'http://localhost:5080' } },

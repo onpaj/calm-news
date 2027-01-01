@@ -2,6 +2,9 @@ import type { ReactNode } from 'react'
 import { Link, NavLink } from 'react-router'
 import type { ApiError } from '../api'
 
+/** Filled in by the build, see vite.config.ts. */
+declare const __APP_VERSION__: string
+
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `py-2 underline-offset-4 hover:underline ${isActive ? 'font-semibold text-ink' : 'text-slate'}`
 
@@ -22,6 +25,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </nav>
       </header>
       <main>{children}</main>
+      <footer className="mt-16 text-center text-xs text-slate">{`calm-news ${__APP_VERSION__}`}</footer>
     </div>
   )
 }

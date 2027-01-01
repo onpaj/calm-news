@@ -3,6 +3,8 @@ WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
+ARG APP_VERSION=local
+ENV APP_VERSION=$APP_VERSION
 RUN npm run build
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api
