@@ -86,9 +86,35 @@ test('a refused system dialog does not throw', async () => {
 test('installing withdraws the offer', () => {
   useDevice(ANDROID, 5)
   start()
-  fireInstallEvent()
+  const prompt = vi.fn(() => Promise.resolve())
+  fireInstallEvent(prompt)
+  expect(getInstall().state).toBe('prompt')
+
   window.dispatchEvent(new Event('appinstalled'))
+  void requestInstall()
+
   expect(getInstall().state).toBe('unavailable')
+  expect(prompt).not.toHaveBeenCalled()
+})
+
+const writeInAnotherTab = (key: string, newValue: string | null) => window.dispatchEvent(new StorageEvent('storage', { key, newValue }))
+
+test.each([DIALOG_SHOWN_KEY, LINE_HIDDEN_KEY])('withdraws the offer when another tab writes %s', (key) => {
+  start()
+  expect(getInstall().offer).toBe('dialog')
+
+  writeInAnotherTab(key, '1')
+
+  expect(getInstall().offer).toBe('none')
+})
+
+test('keeps the offer when another tab removes a flag or writes something else', () => {
+  start()
+
+  writeInAnotherTab(DIALOG_SHOWN_KEY, null)
+  writeInAnotherTab('unrelated', '1')
+
+  expect(getInstall().offer).toBe('dialog')
 })
 
 test('stopping removes the listeners and resets the store', () => {

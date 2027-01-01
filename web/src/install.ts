@@ -65,9 +65,16 @@ const withdraw = () => {
   update({ state: 'unavailable' })
 }
 
+// Dismissed in another tab; a removed flag does not bring the offer back.
+const followOtherTabs = ({ key, newValue }: StorageEvent) => {
+  if (newValue === null) return
+  if (key === DIALOG_SHOWN_KEY || key === LINE_HIDDEN_KEY) update({ offer: 'none' })
+}
+
 export function startInstall(): () => void {
   const listening = new AbortController()
   const installed = isInstalled()
+  window.addEventListener('storage', followOtherTabs, { signal: listening.signal })
   if (!installed) {
     window.addEventListener('beforeinstallprompt', keepInstallEvent, { signal: listening.signal })
     window.addEventListener('appinstalled', withdraw, { signal: listening.signal })

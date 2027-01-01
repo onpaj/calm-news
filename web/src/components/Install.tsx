@@ -58,6 +58,8 @@ export function InstallDialog() {
   const { state, offer } = useInstall()
   const [isOpen, setIsOpen] = useState(false)
   useEffect(() => {
+    // Withdrawn while open: a later install event must not bring the dialog back.
+    if (state === 'unavailable') setIsOpen(false)
     if (offer !== 'dialog' || state === 'unavailable') return
     setIsOpen(true)
     // Remembered as soon as it opens, so leaving the page cannot bring it back.
@@ -70,43 +72,60 @@ export function InstallDialog() {
 
 function Dialog({ state, onClose }: { state: Exclude<InstallState, 'unavailable'>; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
   const titleId = useId()
+  const textId = useId()
+  const instructionId = useId()
   useEffect(() => {
     // No cleanup that closes: StrictMode would run it and the close event would dismiss the dialog.
-    if (!ref.current?.open) ref.current?.showModal()
+    if (ref.current?.open) return
+    ref.current?.showModal()
+    // Off the buttons: the dialog can open while the reader types, and Enter must not press one.
+    headingRef.current?.focus()
   }, [])
+
+  // Closed rather than just removed, which gives the focus back; onClose then updates the state.
+  const close = () => ref.current?.close()
 
   const install = () => {
     // Called straight from the click, the browser demands a user gesture.
     void requestInstall()
     // Declining the system dialog counts as dismissing ours.
-    onClose()
+    close()
   }
 
   return (
     <dialog
       ref={ref}
       aria-labelledby={titleId}
+      aria-describedby={state === 'instructions' ? `${textId} ${instructionId}` : textId}
       onClose={onClose}
       className="m-auto w-[calc(100%-2.5rem)] max-w-sm bg-mist p-6 text-ink backdrop:bg-black/40"
     >
-      <h2 id={titleId} className="font-serif text-2xl leading-snug">
+      {/* Important, because the global focus ring would otherwise win. */}
+      <h2 ref={headingRef} id={titleId} tabIndex={-1} className="font-serif text-2xl leading-snug outline-none!">
         Měj přehled po ruce
       </h2>
-      <p className="mt-3 leading-relaxed">Přidej si ho na plochu. Otevře se jako aplikace.</p>
-      {state === 'instructions' && <p className="mt-3 leading-relaxed">{INSTRUCTION}</p>}
+      <p id={textId} className="mt-3 leading-relaxed">
+        Přidej si ho na plochu. Otevře se jako aplikace.
+      </p>
+      {state === 'instructions' && (
+        <p id={instructionId} className="mt-3 leading-relaxed">
+          {INSTRUCTION}
+        </p>
+      )}
       <div className="mt-6 flex flex-wrap items-center gap-4">
         {state === 'prompt' ? (
           <>
             <button type="button" className={mainButtonClass} onClick={install}>
               Přidat na plochu
             </button>
-            <button type="button" className={quietButtonClass} onClick={onClose}>
+            <button type="button" className={quietButtonClass} onClick={close}>
               Teď ne
             </button>
           </>
         ) : (
-          <button type="button" className={mainButtonClass} onClick={onClose}>
+          <button type="button" className={mainButtonClass} onClick={close}>
             Rozumím
           </button>
         )}

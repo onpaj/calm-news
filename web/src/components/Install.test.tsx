@@ -84,6 +84,69 @@ test('declining the system dialog does not bring ours back', async () => {
   expect(dialog()).toBeNull()
 })
 
+test('dialog stays gone after the app was installed while it was open', async () => {
+  start(ANDROID)
+  open()
+  fireInstallEvent()
+  await findDialog()
+
+  act(() => {
+    window.dispatchEvent(new Event('appinstalled'))
+  })
+  expect(dialog()).toBeNull()
+  fireInstallEvent()
+
+  expect(dialog()).toBeNull()
+})
+
+// Closing, unlike removing the element, gives the focus back to where it was.
+test.each([
+  [ANDROID, 'Přidat na plochu'],
+  [ANDROID, 'Teď ne'],
+  [IPHONE, 'Rozumím'],
+])('the dialog is closed, not just removed (%#: %s, %s)', async (userAgent, button) => {
+  start(userAgent)
+  open()
+  if (userAgent === ANDROID) fireInstallEvent()
+  const shown = await findDialog()
+
+  await click(button)
+
+  expect(shown.open).toBe(false)
+  expect(dialog()).toBeNull()
+})
+
+test('the dialog focuses its heading, so that Enter does not press a button', async () => {
+  start(ANDROID)
+  const prompt = vi.fn(() => Promise.resolve())
+  open()
+  fireInstallEvent(prompt)
+  await findDialog()
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: TITLE }))
+
+  await userEvent.keyboard('{Enter}')
+
+  expect(prompt).not.toHaveBeenCalled()
+  expect(dialog()).toBeTruthy()
+})
+
+const description = (element: HTMLElement) =>
+  (element.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id)?.textContent)
+    .join(' ')
+
+test.each([
+  ['Android', ANDROID, 'Přidej si ho na plochu. Otevře se jako aplikace.'],
+  ['iPhone', IPHONE, `Přidej si ho na plochu. Otevře se jako aplikace. ${INSTRUCTION}`],
+])('the dialog is described by its text on %s', async (_, userAgent, text) => {
+  start(userAgent)
+  open()
+  if (userAgent === ANDROID) fireInstallEvent()
+
+  expect(description(await findDialog())).toBe(text)
+})
+
 test('first run on iPhone shows the instruction', async () => {
   start(IPHONE)
   open()
@@ -164,6 +227,15 @@ test('dialog does not cover an error', async () => {
 
   expect(dialog()).toBeNull()
   expect(localStorage.getItem(DIALOG_SHOWN_KEY)).toBeNull()
+})
+
+test('line is not shown when the overview fails to load', async () => {
+  localStorage.setItem(DIALOG_SHOWN_KEY, '1')
+  start(IPHONE)
+  open(401)
+  expect(await screen.findByText('Přehled je jen na pozvánku')).toBeTruthy()
+
+  expect(line()).toBeNull()
 })
 
 test('desktop shows no dialog', async () => {
