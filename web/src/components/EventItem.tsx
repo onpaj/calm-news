@@ -3,6 +3,7 @@ import type { EventSummary } from '../api'
 import { categoryLabel, sourceCount } from '../labels'
 import { Moon, VerdictLabel } from './Moon'
 import { Thumbnail } from './Photo'
+import { ReadButton } from './ReadButton'
 import { SwipeLeft } from './SwipeLeft'
 
 interface EventItemProps {
@@ -41,15 +42,7 @@ export function EventItem({ event, isInSection, onToggleRead }: EventItemProps) 
               <VerdictLabel verdict={event.verdict} /> · {sourceCount(event.sourceCount)}
               {!isInSection && ` · ${categoryLabel(event.category)}`}
             </p>
-            {/* Above the stretched link, otherwise a click would open the detail. */}
-            <button
-              type="button"
-              aria-describedby={titleId}
-              onClick={onToggleRead}
-              className="relative z-10 cursor-pointer py-1 text-ink underline decoration-line underline-offset-4 hover:decoration-ink"
-            >
-              {toggleLabel}
-            </button>
+            <ReadButton label={toggleLabel} isRead={event.isRead} describedBy={titleId} onClick={onToggleRead} />
           </div>
         </div>
         {/* Lets clicks through to the stretched link, which a dimmed thumbnail would cover. */}

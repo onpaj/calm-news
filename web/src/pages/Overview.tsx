@@ -1,10 +1,12 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState, type RefObject } from 'react'
 import { api, type EventSummary } from '../api'
 import { EventItem } from '../components/EventItem'
+import { InstallDialog, InstallLine } from '../components/Install'
 import { Loading, Problem } from '../components/Layout'
 import { CATEGORIES, categoryLabel, longDate } from '../labels'
 import { useLoad } from '../useLoad'
 import { useReadToggles } from '../useReadToggles'
+import { withTransition } from '../viewTransition'
 
 const STAGGER_MS = 45
 
@@ -14,6 +16,8 @@ interface EventListProps {
   /** The server did return events, so an empty list means they have all been read. */
   hasLoaded: boolean
   onToggleRead: (event: EventSummary) => void
+  /** The closing text, focusable from code. */
+  endRef: RefObject<HTMLParagraphElement | null>
 }
 
 export function Overview() {
@@ -21,6 +25,7 @@ export function Overview() {
   const [text, setText] = useState('')
   const { data, error } = useLoad(JSON.stringify(filter), () => api.events(filter))
   const read = useReadToggles(data)
+  const endRef = useRef<HTMLParagraphElement>(null)
   const isFiltered = filter.q !== '' || filter.category !== ''
   // A search looks through read events too, as the server does.
   const isShowingRead = filter.includeRead || filter.q !== ''
@@ -79,18 +84,30 @@ export function Overview() {
       {error ? (
         <Problem error={error} />
       ) : events ? (
-        <EventList events={events} isFiltered={isFiltered} hasLoaded={data!.length > 0} onToggleRead={read.toggle} />
+        <EventList
+          events={events}
+          isFiltered={isFiltered}
+          hasLoaded={data!.length > 0}
+          onToggleRead={(event) => withTransition(() => read.toggle(event))}
+          endRef={endRef}
+        />
       ) : (
         <Loading />
       )}
+      {data && !isFiltered && <InstallLine nextFocus={endRef} />}
+      {data && !isFiltered && <InstallDialog />}
     </>
   )
 }
 
-function EventList({ events, isFiltered, hasLoaded, onToggleRead }: EventListProps) {
+function EventList({ events, isFiltered, hasLoaded, onToggleRead, endRef }: EventListProps) {
   if (events.length === 0) {
     const unfiltered = hasLoaded ? 'Všechno přečteno. Hezký den.' : 'Za posledních 24 hodin se nestalo nic nového, co by prošlo tvým nastavením.'
-    return <p className="py-16 font-serif text-xl">{isFiltered ? 'Nic takového se za posledních 24 hodin nenašlo.' : unfiltered}</p>
+    return (
+      <p ref={endRef} tabIndex={-1} className="py-16 font-serif text-xl">
+        {isFiltered ? 'Nic takového se za posledních 24 hodin nenašlo.' : unfiltered}
+      </p>
+    )
   }
 
   return (
@@ -104,8 +121,10 @@ function EventList({ events, isFiltered, hasLoaded, onToggleRead }: EventListPro
       ) : (
         sections(events).map((section) => <CategorySection key={section.category} {...section} onToggleRead={onToggleRead} />)
       )}
-      <footer className="mt-6 border-t border-ink pt-5 text-center font-serif text-lg text-slate">
-        {isFiltered ? 'Víc toho k hledání není.' : 'To je vše podstatné. Hezký den.'}
+      <footer className="mt-6 border-t border-ink pt-5 text-center font-serif text-lg text-slate" style={{ viewTransitionName: 'end' }}>
+        <p ref={endRef} tabIndex={-1}>
+          {isFiltered ? 'Víc toho k hledání není.' : 'To je vše podstatné. Hezký den.'}
+        </p>
       </footer>
     </>
   )
@@ -131,7 +150,7 @@ const sections = (events: EventSummary[]): Section[] =>
 function CategorySection({ category, start, events, onToggleRead }: Section & Pick<EventListProps, 'onToggleRead'>) {
   const titleId = useId()
   return (
-    <section aria-labelledby={titleId} className="mt-14 border-t-4 border-deep pt-3">
+    <section aria-labelledby={titleId} className="mt-14 border-t-4 border-deep pt-3" style={{ viewTransitionName: `section-${category}` }}>
       <h2 id={titleId} className="font-serif text-3xl font-semibold text-deep sm:text-4xl">
         {categoryLabel(category)}
       </h2>
@@ -154,7 +173,7 @@ interface EventRowProps {
 
 function EventRow({ event, index, isInSection, onToggleRead }: EventRowProps) {
   return (
-    <li className="rise" style={{ animationDelay: `${index * STAGGER_MS}ms` }}>
+    <li className="rise" style={{ animationDelay: `${index * STAGGER_MS}ms`, viewTransitionName: `event-${event.id}` }}>
       <EventItem event={event} isInSection={isInSection} onToggleRead={() => onToggleRead(event)} />
     </li>
   )
