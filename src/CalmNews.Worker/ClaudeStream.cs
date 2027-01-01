@@ -39,12 +39,13 @@ public static class ClaudeStream
     }
 
     /// <exception cref="UnsafeCliException">The CLI is not logged in.</exception>
+    /// <param name="errorOutput">Explains a failure that has no text in the result.</param>
     public static WorkerResult Read(IReadOnlyList<JsonNode> messages, LlmRequest request, string errorOutput)
     {
         var result = OfType(messages, "result").LastOrDefault();
         if (!IsFalse(Child(result, "is_error")) || Child(result, "structured_output") is not JsonObject answer)
         {
-            return new WorkerResult(Failure: ReadFailure(messages, result, Text(result, "result") ?? errorOutput));
+            return new WorkerResult(Failure: ReadFailure(messages, result, errorOutput));
         }
 
         // The model only hears about its limit in the prompt, so going a little over is tolerated.
@@ -67,9 +68,12 @@ public static class ClaudeStream
     internal static IEnumerable<JsonNode> OfType(IEnumerable<JsonNode> messages, string type) =>
         messages.Where(m => Text(m, "type") == type);
 
-    private static WorkerFailure ReadFailure(IReadOnlyList<JsonNode> messages, JsonNode? result, string reason)
+    private static WorkerFailure ReadFailure(IReadOnlyList<JsonNode> messages, JsonNode? result, string errorOutput)
     {
-        var message = Cut(reason);
+        // ClaudeMessage takes everything out of a damaged result.
+        var isUnreadable = result is not null && Child(result, "is_error") is null;
+        var reason = isUnreadable ? "The result of the CLI cannot be read." : Text(result, "result");
+        var message = Cut(string.IsNullOrWhiteSpace(reason) ? errorOutput : reason);
         var status = Number(result, "api_error_status");
         if (status is 401 or 403 || OfType(messages, "assistant").Any(m => Text(m, "error") == "authentication_failed"))
         {
@@ -87,7 +91,8 @@ public static class ClaudeStream
 
         // Without any work of the model the failure says nothing about the input, unless the API refused the input itself.
         var hasWorked = Child(result, "modelUsage") is JsonObject { Count: > 0 };
-        return new WorkerFailure(hasWorked || status is 400 or 413 ? WorkerFailureKind.Error : WorkerFailureKind.Limit, message);
+        var mayBeTheInput = hasWorked || isUnreadable || status is 400 or 413;
+        return new WorkerFailure(mayBeTheInput ? WorkerFailureKind.Error : WorkerFailureKind.Limit, message);
     }
 
     // The top-level usage of the result leaves out the calls made for searching; modelUsage has them all.

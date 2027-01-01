@@ -5,11 +5,12 @@ namespace CalmNews.Worker;
 
 /// <summary>
 /// How the CLI is started. The prompts hold text from the internet, so the process gets no tools beyond web search,
-/// none of the owner's settings and none of the worker's secrets.
+/// none of the owner's files and settings, and none of the worker's secrets.
 /// </summary>
 public static class ClaudeCommand
 {
     private const string WebSearch = "WebSearch";
+    private const string DisableAttachments = "CLAUDE_CODE_DISABLE_ATTACHMENTS";
 
     // Variables such as ANTHROPIC_API_KEY would move the work from the subscription to a paid account.
     private static readonly IReadOnlyList<string> AllowedVariables =
@@ -42,6 +43,15 @@ public static class ClaudeCommand
         ];
     }
 
+    /// <summary>
+    /// The user text for the standard input. The CLI replaces @/path in a prompt with the content of that file, even
+    /// without any tools, so an article could pull the owner's files into the prompt. The prompts carry articles as JSON,
+    /// where the escaped character means the same. DisableAttachments guards against this too; either one is enough.
+    /// </summary>
+    public static string Input(LlmRequest request) => request.User.Replace("@", @"\u0040");
+
     public static IReadOnlyDictionary<string, string> Environment(IReadOnlyDictionary<string, string> current) =>
-        current.Where(v => AllowedVariables.Contains(v.Key)).ToDictionary(v => v.Key, v => v.Value);
+        current.Where(v => AllowedVariables.Contains(v.Key))
+            .Append(KeyValuePair.Create(DisableAttachments, "1"))
+            .ToDictionary(v => v.Key, v => v.Value);
 }

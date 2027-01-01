@@ -164,6 +164,42 @@ public class ClaudeStreamTests
     public void No_result_is_a_limit_explained_by_the_error_output() =>
         Assert.Equal(new WorkerFailure(WorkerFailureKind.Limit, "no such option"), Failure(ClaudeStream.Read([], Triage, "no such option")));
 
+    [Theory]
+    [InlineData("""{"type":"result","is_error":false,"structured_output":{"a":"x\ud83d"},"modelUsage":{}}""")]
+    [InlineData("""{"type":"result","is_error":true,"is_error":false,"structured_output":{"a":1},"modelUsage":{}}""")]
+    [InlineData("""{"type":"result","is_error":false,"structured_output":{"a":1,"a":2},"modelUsage":{}}""")]
+    public void Unreadable_result_is_an_error(string result) =>
+        Assert.Equal(WorkerFailureKind.Error, Failure(Read(result)).Kind);
+
+    [Fact]
+    public void Unreadable_url_is_skipped_and_the_others_stay()
+    {
+        const string found = """{"type":"user","tool_use_result":{"results":[{"content":[{"url":"https://x.cz/\ud83d"},{"url":"https://urad.cz/tz"}]}]}}""";
+
+        Assert.Equal(["https://urad.cz/tz"], Answer(Read(found, Success)).SearchResultUrls);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"system","subtype":"status","subtype":"x","text":"\ud83d"}""")]
+    [InlineData("""{"type":"\ud83d"}""")]
+    [InlineData("""{"type":"user","\ud83d":1}""")]
+    [InlineData("""{"type":"assistant","message":{"content":[{"type":"text","text":"\ud83d"}]}}""")]
+    public void Other_unreadable_messages_do_not_matter(string message) =>
+        Assert.Equal("""{"a":1}""", Answer(Read(message, Success)).Text);
+
+    [Fact]
+    public void Searches_in_an_unreadable_message_still_count()
+    {
+        var search = Search.Replace("\"name\"", "\"input\":\"\\ud83d\",\"name\"");
+
+        Assert.Equal(WorkerFailureKind.Error, Failure(Read(search, search, search, Success)).Kind);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("[1]")]
+    public void Lines_that_are_no_messages_are_ignored(string line) => Assert.Null(ClaudeMessage.Parse(line));
+
     [Fact]
     public void Long_messages_are_cut() =>
         Assert.Equal(500, Failure(ClaudeStream.Read([], Triage, new string('x', 501))).Message.Length);
@@ -181,14 +217,17 @@ public class ClaudeStreamTests
     [InlineData("""{"apiKeySource":"none","mcp_servers":[]}""")]
     [InlineData("""{"apiKeySource":"none","tools":[{"name":"Bash"}],"mcp_servers":[]}""")]
     [InlineData("""{"apiKeySource":"none","tools":[]}""")]
+    [InlineData("""{"type":"system","subtype":"init","apiKeySource":"none","tools":["\ud83d"],"mcp_servers":[]}""")]
+    [InlineData("""{"type":"system","subtype":"init","apiKeySource":"none","tools":[],"mcp_servers":[],"cwd":"\ud83d"}""")]
+    [InlineData("""{"type":"system","subtype":"init","apiKeySource":"x","apiKeySource":"none","tools":[],"mcp_servers":[]}""")]
     public void Init_that_is_not_certainly_safe_is_refused(string init) =>
-        Assert.Throws<UnsafeCliException>(() => ClaudeStream.CheckInit(JsonNode.Parse(init)!));
+        Assert.Throws<UnsafeCliException>(() => ClaudeStream.CheckInit(ClaudeMessage.Parse(init)!));
 
     private static string Failed(string modelUsage, int? status = null) =>
         $$"""{"type":"result","is_error":true,"api_error_status":{{status?.ToString() ?? "null"}},"result":"reason","modelUsage":{{modelUsage}}}""";
 
     private static WorkerResult Read(params string[] messages) =>
-        ClaudeStream.Read([.. messages.Select(m => JsonNode.Parse(m)!)], Review, "");
+        ClaudeStream.Read([.. messages.Select(m => ClaudeMessage.Parse(m)!)], Review, "");
 
     private static LlmResponse Answer(WorkerResult result)
     {
@@ -203,5 +242,5 @@ public class ClaudeStreamTests
     }
 
     private static IReadOnlyList<JsonNode> Fixture(string name) =>
-        [.. File.ReadLines(Path.Combine(AppContext.BaseDirectory, "Worker", "Fixtures", name + ".jsonl")).Select(l => JsonNode.Parse(l)!)];
+        [.. File.ReadLines(Path.Combine(AppContext.BaseDirectory, "Worker", "Fixtures", name + ".jsonl")).Select(l => ClaudeMessage.Parse(l)!)];
 }

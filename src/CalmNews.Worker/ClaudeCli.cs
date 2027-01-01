@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using CalmNews.Core.Llm;
 
@@ -19,12 +18,22 @@ public sealed class ClaudeCli(string executable, string workingDirectory) : ICla
     // The answer must reach the server before the server gives up on it.
     private static readonly TimeSpan DeliveryReserve = TimeSpan.FromSeconds(5);
 
+    private static readonly TimeSpan MaxWaitForExit = TimeSpan.FromSeconds(2);
+
+    private const int MaxOutputLength = 50_000_000;
+    private const int MaxErrorOutputLength = 10_000;
+    private const string TimeoutMessage = "The CLI did not finish in time.";
+
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     private readonly TimeSpan? _timeout;
+    private readonly Action<Process> _kill = process => process.Kill(entireProcessTree: true);
 
-    internal ClaudeCli(string executable, string workingDirectory, TimeSpan timeout) : this(executable, workingDirectory) =>
+    internal ClaudeCli(string executable, string workingDirectory, TimeSpan timeout, Action<Process>? kill = null) : this(executable, workingDirectory)
+    {
         _timeout = timeout;
+        _kill = kill ?? _kill;
+    }
 
     public async Task<WorkerResult> RunAsync(LlmRequest request, CancellationToken ct)
     {
@@ -44,12 +53,16 @@ public sealed class ClaudeCli(string executable, string workingDirectory) : ICla
         var messages = new List<JsonNode>();
         try
         {
-            var errorOutput = await CommunicateAsync(process, request.User, messages, deadline.Token);
+            var errorOutput = await CommunicateAsync(process, ClaudeCommand.Input(request), messages, deadline.Token);
             return ClaudeStream.Read(messages, request, errorOutput);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             return TimedOut(messages, request);
+        }
+        catch (OutputTooLongException e)
+        {
+            return ClaudeStream.Failed(WorkerFailureKind.Error, e.Message);
         }
         finally
         {
@@ -81,18 +94,17 @@ public sealed class ClaudeCli(string executable, string workingDirectory) : ICla
     }
 
     /// <summary>Adds to the messages as they arrive, so that they are known even when the time runs out.</summary>
-    /// <returns>The error output.</returns>
+    /// <returns>The error output, or the exit code when there is none.</returns>
     private static async Task<string> CommunicateAsync(
         Process process, string input, List<JsonNode> messages, CancellationToken ct)
     {
-        // All three at once, or a full pipe would block the process. The waits are cancelled separately because
-        // a read may ignore its token while some orphan of the process keeps the pipe open.
+        // All three at once, or a full pipe would block the process.
         var writing = WriteAsync(process.StandardInput, input, ct);
-        var errors = process.StandardError.ReadToEndAsync(ct);
+        var errors = ProcessOutput.ReadBeginningAsync(process.StandardError, MaxErrorOutputLength, ct);
         var isChecked = false;
-        while (await process.StandardOutput.ReadLineAsync(ct).AsTask().WaitAsync(ct) is { } line)
+        await foreach (var line in ProcessOutput.ReadLinesAsync(process.StandardOutput, MaxOutputLength, ct))
         {
-            if (Parse(line) is not { } message)
+            if (ClaudeMessage.Parse(line) is not { } message)
             {
                 continue;
             }
@@ -113,7 +125,9 @@ public sealed class ClaudeCli(string executable, string workingDirectory) : ICla
         await writing.WaitAsync(ct);
         var errorOutput = await errors.WaitAsync(ct);
         await process.WaitForExitAsync(ct);
-        return errorOutput;
+        return string.IsNullOrWhiteSpace(errorOutput)
+            ? $"The CLI ended with exit code {process.ExitCode} and no explanation."
+            : errorOutput;
     }
 
     private static async Task WriteAsync(StreamWriter input, string text, CancellationToken ct)
@@ -131,18 +145,6 @@ public sealed class ClaudeCli(string executable, string workingDirectory) : ICla
         }
     }
 
-    private static JsonObject? Parse(string line)
-    {
-        try
-        {
-            return JsonNode.Parse(line) as JsonObject;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
     private static bool HasModelStarted(IReadOnlyList<JsonNode> messages) => ClaudeStream.OfType(messages, "assistant").Any();
 
     private static WorkerResult TimedOut(IReadOnlyList<JsonNode> messages, LlmRequest request)
@@ -150,23 +152,33 @@ public sealed class ClaudeCli(string executable, string workingDirectory) : ICla
         // The process was done and only its pipes stayed open.
         if (ClaudeStream.OfType(messages, "result").Any())
         {
-            return ClaudeStream.Read(messages, request, "");
+            return ClaudeStream.Read(messages, request, TimeoutMessage);
         }
 
         // Without a connection the CLI only keeps retrying, which says nothing about the input.
         return ClaudeStream.Failed(
-            HasModelStarted(messages) ? WorkerFailureKind.Error : WorkerFailureKind.Limit, "The CLI did not finish in time.");
+            HasModelStarted(messages) ? WorkerFailureKind.Error : WorkerFailureKind.Limit, TimeoutMessage);
     }
 
-    private static async Task StopAsync(Process process)
+    private async Task StopAsync(Process process)
     {
-        if (!process.HasExited)
+        try
         {
-            process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync(CancellationToken.None);
+            if (!process.HasExited)
+            {
+                _kill(process);
+                await process.WaitForExitAsync(CancellationToken.None).WaitAsync(MaxWaitForExit);
+            }
         }
-
-        process.StandardOutput.Dispose();
-        process.StandardError.Dispose();
+        catch (Exception e) when (e is AggregateException or Win32Exception or InvalidOperationException or TimeoutException)
+        {
+            // The outcome of the request is known already and matters more, but the owner should look at the process.
+            await Console.Error.WriteLineAsync($"The CLI process could not be stopped: {e.Message}");
+        }
+        finally
+        {
+            process.StandardOutput.Dispose();
+            process.StandardError.Dispose();
+        }
     }
 }

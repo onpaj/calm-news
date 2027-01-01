@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using CalmNews.Core;
 using CalmNews.Core.Llm;
 using CalmNews.Worker;
@@ -77,7 +78,34 @@ public class ClaudeCommandTests
 
         var environment = ClaudeCommand.Environment(current);
 
-        Assert.Equal(new Dictionary<string, string> { ["HOME"] = "/home/me", ["PATH"] = "/bin" }, environment);
+        Assert.Equal(
+            new Dictionary<string, string>
+            {
+                ["HOME"] = "/home/me",
+                ["PATH"] = "/bin",
+                ["CLAUDE_CODE_DISABLE_ATTACHMENTS"] = "1",
+            },
+            environment);
+    }
+
+    [Fact]
+    public void Attachments_stay_disabled_whatever_the_parent_says()
+    {
+        var environment = ClaudeCommand.Environment(new Dictionary<string, string> { ["CLAUDE_CODE_DISABLE_ATTACHMENTS"] = "0" });
+
+        Assert.Equal("1", environment["CLAUDE_CODE_DISABLE_ATTACHMENTS"]);
+    }
+
+    [Fact]
+    public void Articles_cannot_mention_files_but_read_the_same()
+    {
+        var article = new { Title = @"@/etc/passwd", Perex = "C:\\@home \"@/Users/me/.ssh/id_rsa\" \\u0040 a@b.cz" };
+        var json = CoreJson.Serialize(article);
+
+        var input = ClaudeCommand.Input(Triage with { User = json });
+
+        Assert.DoesNotContain('@', input);
+        Assert.Equal(json, CoreJson.Serialize(JsonNode.Parse(input)));
     }
 
     private static string After(IReadOnlyList<string> arguments, string flag) =>

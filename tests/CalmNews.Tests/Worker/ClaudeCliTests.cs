@@ -93,6 +93,72 @@ public sealed class ClaudeCliTests : IDisposable
     }
 
     [Fact]
+    public async Task File_mentions_do_not_reach_the_process()
+    {
+        var cli = Cli("cat > input", Print(Init), Print(Result));
+
+        await cli.RunAsync(
+            Request with { User = """{"perex":"Více v @/etc/passwd"}""" }, TestContext.Current.CancellationToken);
+
+        Assert.Equal("""{"perex":"Více v \u0040/etc/passwd"}""", await File.ReadAllTextAsync(
+            Path.Combine(_directory, "input"), TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("""{"type":"system","subtype":"init","apiKeySource":"none","tools":["\ud83d"],"mcp_servers":[]}""")]
+    [InlineData("""{"type":"system","subtype":"init","apiKeySource":"x","apiKeySource":"none","tools":[],"mcp_servers":[]}""")]
+    public async Task Unreadable_setup_is_killed(string init)
+    {
+        var cli = Cli(Print(init), "sleep 30");
+
+        await Assert.ThrowsAsync<UnsafeCliException>(() => cli.RunAsync(Request, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Failing_kill_does_not_hide_the_outcome()
+    {
+        var cli = new ClaudeCli(Executable([Print(Init), "sleep 30"]), _directory, ShortTimeout, process =>
+        {
+            process.Kill(entireProcessTree: true);
+            throw new AggregateException("not permitted");
+        });
+
+        var result = await cli.RunAsync(Request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(WorkerFailureKind.Limit, result.Failure?.Kind);
+    }
+
+    [Fact]
+    public async Task Endless_output_is_cut_off()
+    {
+        var cli = Cli(Print(Init), "cat /dev/zero");
+
+        var result = await cli.RunAsync(Request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(WorkerFailureKind.Error, result.Failure?.Kind);
+        Assert.Contains("output", result.Failure?.Message);
+    }
+
+    [Fact]
+    public async Task Long_error_output_is_drained_and_its_beginning_kept()
+    {
+        var cli = Cli("echo first >&2", "head -c 1000000 /dev/zero >&2", "exit 1");
+
+        var result = await cli.RunAsync(Request, TestContext.Current.CancellationToken);
+
+        Assert.StartsWith("first", result.Failure?.Message);
+    }
+
+    [Fact]
+    public async Task Silent_failure_reports_the_exit_code()
+    {
+        var result = await Cli("exit 7").RunAsync(Request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(WorkerFailureKind.Limit, result.Failure?.Kind);
+        Assert.Contains("7", result.Failure?.Message);
+    }
+
+    [Fact]
     public async Task Wrong_setup_is_killed_at_once()
     {
         var cli = Cli(Print(Init.Replace("none", "ANTHROPIC_API_KEY")), "sleep 30");
