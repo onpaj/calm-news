@@ -7,7 +7,7 @@ import type { EventDetail, Profile } from './api'
 import { CATEGORIES } from './labels'
 
 const event: EventDetail = {
-  id: 7, title: 'Vláda schválila rozpočet', summary: 'Shrnutí.', category: 'economy', significance: 7, sourceCount: 3, articleCount: 4,
+  id: 7, title: 'Vláda schválila rozpočet', summary: 'Shrnutí.', category: 'economy', significance: 7, sensationalism: 3, negativity: 5, sourceCount: 3, articleCount: 4,
   verdict: 'disputed', lastArticleAt: '2027-01-04T05:00:00Z', isRead: false,
   review: {
     claims: [{ text: 'Schodek klesne.', status: 'reported', sources: ['https://www.urad.cz/tz', 'javascript:alert(1)'] }],

@@ -2,9 +2,11 @@ import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, ApiError, type EventDetail } from '../api'
 import { ExternalLink } from '../components/ExternalLink'
+import { Keywords } from '../components/Keywords'
 import { Loading, Problem } from '../components/Layout'
 import { Moon, VerdictLabel } from '../components/Moon'
 import { DetailPhoto } from '../components/Photo'
+import { Scores } from '../components/Scores'
 import { CATEGORIES, CLAIMS, hostOf, shortTime, sourceCount, VERDICTS } from '../labels'
 import { useLoad } from '../useLoad'
 
@@ -30,14 +32,18 @@ function Event({ event }: { event: EventDetail }) {
         / {CATEGORIES[event.category] ?? 'Ostatní'}
       </p>
       <h1 className="mt-4 font-serif text-3xl leading-tight text-balance sm:text-4xl">{event.title}</h1>
-      <div className="mt-5 flex items-start gap-3">
-        <Moon verdict={event.verdict} size={28} />
-        <p className="text-sm">
-          <VerdictLabel verdict={event.verdict} /> · {sourceCount(event.sourceCount)}
-          <br />
-          <span className="text-slate">{VERDICTS[event.verdict ?? 'none'].hint}</span>
-        </p>
+      <div className="mt-5 grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-8">
+        <div className="flex items-start gap-3">
+          <Moon verdict={event.verdict} size={28} />
+          <p className="text-sm">
+            <VerdictLabel verdict={event.verdict} /> · {sourceCount(event.sourceCount)}
+            <br />
+            <span className="text-slate">{VERDICTS[event.verdict ?? 'none'].hint}</span>
+          </p>
+        </div>
+        <Scores event={event} />
       </div>
+      <Keywords keywords={event.keywords} />
       <DetailPhoto image={event.image} />
       <p className="mt-6 font-serif text-lg leading-relaxed">{event.summary}</p>
       {review && (
