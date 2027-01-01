@@ -91,11 +91,17 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
   return (response.status === 204 ? undefined : await response.json()) as T
 }
 
+/** The service worker can answer with a list it cached before events had topics. */
+type ListedEvent = Omit<EventSummary, 'topics'> & { topics?: string[] }
+
+const withTopics = (event: ListedEvent): EventSummary => ({ ...event, topics: event.topics ?? [] })
+
 export const api = {
-  events: ({ q, category, includeRead }: { q: string; category: string; includeRead: boolean }) => {
+  events: async ({ q, category, includeRead }: { q: string; category: string; includeRead: boolean }) => {
     const params = { q, category, includeRead: includeRead ? 'true' : '' }
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== ''))
-    return request<EventSummary[]>(`/api/events${query.size > 0 ? `?${query}` : ''}`)
+    const events = await request<ListedEvent[]>(`/api/events${query.size > 0 ? `?${query}` : ''}`)
+    return events.map(withTopics)
   },
   event: (id: string) => request<EventDetail>(`/api/events/${encodeURIComponent(id)}`),
   markRead: (id: number, verdict: Verdict | null) => request<void>(`/api/events/${id}/read`, 'PUT', { verdict }),

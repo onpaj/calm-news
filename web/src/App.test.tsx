@@ -625,6 +625,14 @@ test('event without topics offers no actions', async () => {
   expect(queryButton(TOPICS_BUTTON)).toBeNull()
 })
 
+test('an overview cached before events had topics is still shown', async () => {
+  const { topics: _, ...cached } = event
+  openTopics({ 'GET /api/events': [200, [cached]] })
+  expect(await screen.findByRole('link', { name: event.title })).toBeTruthy()
+  expect(button('Přečteno')).toBeTruthy()
+  expect(queryButton(TOPICS_BUTTON)).toBeNull()
+})
+
 test('the menu closes without sending anything', async () => {
   const fetchMock = openTopics()
   const toggle = await screen.findByRole('button', { name: TOPICS_BUTTON })
@@ -656,13 +664,14 @@ test('every action says which event it belongs to', async () => {
 
 test('a failing return claims nothing', async () => {
   const replies: Reply[] = [[200, moreAnswer], [500, null]]
-  openTopics({ [PREFER]: async () => replies.shift()! })
+  const fetchMock = openTopics({ [PREFER]: async () => replies.shift()! })
   await choose('Více takových')
   expect(await screen.findByText('Příště více: hokej, sparta praha.')).toBeTruthy()
 
   await userEvent.click(button('Zpět'))
 
   expect((await screen.findByRole('alert')).textContent).toBe(PREFER_FAILED)
+  expect(JSON.parse(fetchMock.mock.calls.at(-1)![1]!.body as string)).toEqual({ direction: 'less' })
   expect(screen.queryByText(/Příště/)).toBeNull()
   expect(queryButton('Zpět')).toBeNull()
   expect(button(TOPICS_BUTTON)).toBeTruthy()
