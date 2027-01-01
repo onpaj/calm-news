@@ -58,3 +58,5 @@ E-mail přijde vlastníkům předplatného, když dvě hodiny nepřibyl článek
 ```kusto
 traces | where severityLevel >= 2 | order by timestamp desc
 ```
+
+Hláška `You have reached your specified workspace API usage limits` znamená, že došel měsíční limit útraty nastavený v Claude Console. Po jeho zvýšení se zpracování samo rozběhne při dalším sběru a dožene, co mezitím přibylo. Kvůli samotnému výpadku se žádný článek nezahodí.

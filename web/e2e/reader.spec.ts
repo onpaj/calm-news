@@ -31,9 +31,10 @@ test('reader accepts an invitation, changes settings and comes back from another
   await page.screenshot({ path: info.outputPath('nastaveni.png'), fullPage: true })
   const link = (await page.getByText(/\/profil#/).textContent())!
 
-  const phone = await (await browser.newContext()).newPage()
+  const phone = await (await browser.newContext({ baseURL: info.project.use.baseURL })).newPage()
   await phone.goto(link)
   await phone.getByRole('button', { name: 'Otevřít přehled' }).click()
+  await expect(phone).toHaveURL('/')
   await phone.getByRole('link', { name: 'Nastavení' }).click()
   await expect(phone.getByLabel('Sport')).toHaveValue('0')
 
