@@ -38,6 +38,8 @@ export interface Thresholds {
   maxSensationalism: number
   maxNegativity: number
   categories: Record<string, number>
+  /** Category keys in the reader's order; the missing ones follow in the default order. */
+  categoryOrder: string[]
 }
 
 export interface Profile {

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -16,7 +16,7 @@ const event: EventDetail = {
 }
 const profile: Profile = {
   name: '', digestEmail: null, digestHour: 7, accessKey: 'klic',
-  thresholds: { minSignificance: 5, maxSensationalism: 7, maxNegativity: 10, categories: {} },
+  thresholds: { minSignificance: 5, maxSensationalism: 7, maxNegativity: 10, categories: {}, categoryOrder: [] },
 }
 
 function open(path: string, routes: Record<string, [number, unknown]>) {
@@ -38,8 +38,36 @@ test('overview lists events with verdict and ends', async () => {
   open('/', { 'GET /api/events': [200, [event]] })
   expect(await screen.findByRole('link', { name: event.title })).toBeTruthy()
   expect(screen.getByText('Sporné')).toBeTruthy()
-  expect(screen.getByText(/3 zdroje · Ekonomika/)).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 2, name: 'Ekonomika' })).toBeTruthy()
   expect(screen.getByText(/To je vše podstatné/)).toBeTruthy()
+})
+
+test('overview groups events under category headings in the order they arrive', async () => {
+  const events = [
+    { ...event, id: 1, title: 'Hokej', category: 'sport' },
+    { ...event, id: 2, title: 'Inflace' },
+    { ...event, id: 3, title: 'Koruna' },
+  ]
+  open('/', { 'GET /api/events': [200, events] })
+
+  const economy = await screen.findByRole('region', { name: 'Ekonomika' })
+  expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['Sport', 'Ekonomika'])
+  expect(within(economy).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(['Inflace', 'Koruna'])
+  expect(screen.queryByText(/3 zdroje · Ekonomika/)).toBeNull()
+})
+
+test('event without a category is under Ostatní', async () => {
+  open('/', { 'GET /api/events': [200, [{ ...event, category: '' }]] })
+  expect(await screen.findByRole('heading', { level: 2, name: 'Ostatní' })).toBeTruthy()
+})
+
+test('search results stay one list with the category on each event', async () => {
+  open('/', { 'GET /api/events': [200, []], [`GET /api/events?${new URLSearchParams({ q: 'rozpočet' })}`]: [200, [event]] })
+  await userEvent.type(screen.getByLabelText('Hledat v událostech'), 'rozpočet{Enter}')
+
+  expect(await screen.findByRole('heading', { level: 2, name: event.title })).toBeTruthy()
+  expect(screen.getByText(/3 zdroje · Ekonomika/)).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: 'Ekonomika' })).toBeNull()
 })
 
 test('visitor without access learns what to do', async () => {
