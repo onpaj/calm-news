@@ -314,6 +314,24 @@ test('hidden line stays hidden', async () => {
   expect(line()).toBeNull()
 })
 
+// The pressed button disappears with the line; the focus must not fall back to the top of the page.
+test.each([
+  ['Přidat na plochu', [event], /To je vše podstatné/],
+  ['Teď ne', [event], /To je vše podstatné/],
+  ['Teď ne', [], /nestalo nic/],
+])('the end of the overview takes the focus from the line (%#: %s)', async (button, events, end) => {
+  localStorage.setItem(DIALOG_SHOWN_KEY, '1')
+  start(ANDROID)
+  open(200, '/', events)
+  fireInstallEvent()
+  const endOfOverview = await screen.findByText(end)
+
+  await click(button)
+
+  expect(line()).toBeNull()
+  expect(document.activeElement).toBe(endOfOverview)
+})
+
 test('line is not shown in filtered results', async () => {
   localStorage.setItem(DIALOG_SHOWN_KEY, '1')
   start(IPHONE)
@@ -337,6 +355,20 @@ test('settings offer installing after everything was dismissed', async () => {
   await click('Přidat na plochu')
 
   expect(screen.getByText(INSTRUCTION).getAttribute('role')).toBe('status')
+})
+
+test('settings on Android open the system dialog and keep the focus in their section', async () => {
+  start(ANDROID)
+  const prompt = vi.fn(() => Promise.resolve())
+  open(200, '/nastaveni')
+  await findSettings()
+  fireInstallEvent(prompt)
+
+  await click('Přidat na plochu')
+
+  expect(prompt).toHaveBeenCalledTimes(1)
+  expect(installButton()).toBeNull()
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Jinde než v tomhle prohlížeči' }))
 })
 
 test('settings offer installing when storage is blocked', async () => {

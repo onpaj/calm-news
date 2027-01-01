@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { dialogOpened, hideLine, requestInstall, useInstall, type InstallState } from '../install'
 
 const INSTRUCTION = 'V prohlížeči klepni na Sdílet a vyber Přidat na plochu.'
@@ -6,15 +6,28 @@ const INSTRUCTION = 'V prohlížeči klepni na Sdílet a vyber Přidat na plochu
 const mainButtonClass = 'bg-ink px-6 py-3 text-mist hover:bg-deep'
 const quietButtonClass = 'py-3 text-slate underline-offset-4 hover:underline'
 
+interface FocusProps {
+  /** Takes the focus when the pressed button disappears, which would otherwise drop it to the top of the page. */
+  nextFocus: RefObject<HTMLElement | null>
+}
+
+const moveFocus = ({ current }: RefObject<HTMLElement | null>) => current?.focus({ preventScroll: true })
+
 /** The offer left at the end of the overview once the dialog has been seen. */
-export function InstallLine() {
+export function InstallLine({ nextFocus }: FocusProps) {
   const { state, offer } = useInstall()
   if (offer !== 'line' || state === 'unavailable') return null
+
+  const hide = () => {
+    moveFocus(nextFocus)
+    hideLine()
+  }
+
   return (
     <div className="mt-10 flex flex-wrap items-center justify-center gap-x-4 text-center">
       <p className="mb-3 w-full">Přehled můžeš mít na ploše jako aplikaci.</p>
-      <InstallButton state={state} />
-      <button type="button" className={quietButtonClass} onClick={hideLine}>
+      <InstallButton state={state} nextFocus={nextFocus} />
+      <button type="button" className={quietButtonClass} onClick={hide}>
         Teď ne
       </button>
     </div>
@@ -22,26 +35,32 @@ export function InstallLine() {
 }
 
 /** Stays in settings whatever was dismissed before. */
-export function InstallSetting() {
+export function InstallSetting({ nextFocus }: FocusProps) {
   const { state } = useInstall()
   if (state === 'unavailable') return null
   return (
     <div className="my-4 flex flex-wrap items-center">
-      <InstallButton state={state} />
+      <InstallButton state={state} nextFocus={nextFocus} />
     </div>
   )
 }
 
-function InstallButton({ state }: { state: Exclude<InstallState, 'unavailable'> }) {
+function InstallButton({ state, nextFocus }: FocusProps & { state: Exclude<InstallState, 'unavailable'> }) {
   const [isExplained, setIsExplained] = useState(false)
+
+  const press = () => {
+    if (state === 'instructions') {
+      setIsExplained(true)
+      return
+    }
+    moveFocus(nextFocus)
+    // Called straight from the click, the browser demands a user gesture.
+    void requestInstall()
+  }
+
   return (
     <>
-      <button
-        type="button"
-        className="border border-ink px-5 py-2 hover:bg-haze"
-        // Called straight from the click, the browser demands a user gesture.
-        onClick={() => (state === 'prompt' ? void requestInstall() : setIsExplained(true))}
-      >
+      <button type="button" className="border border-ink px-5 py-2 hover:bg-haze" onClick={press}>
         Přidat na plochu
       </button>
       {/* Present before it is filled, so that screen readers announce the text. Last, on a row of its own. */}

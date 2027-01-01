@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState, type RefObject } from 'react'
 import { Link } from 'react-router'
 import { api, type EventSummary } from '../api'
 import { InstallDialog, InstallLine } from '../components/Install'
@@ -15,6 +15,7 @@ export function Overview() {
   const [filter, setFilter] = useState({ q: '', category: '' })
   const [text, setText] = useState('')
   const { data, error } = useLoad(JSON.stringify(filter), () => api.events(filter))
+  const endRef = useRef<HTMLParagraphElement>(null)
   const isFiltered = filter.q !== '' || filter.category !== ''
 
   return (
@@ -53,17 +54,24 @@ export function Overview() {
           ))}
         </select>
       </form>
-      {error ? <Problem error={error} /> : data ? <EventList events={data} isFiltered={isFiltered} /> : <Loading />}
-      {data && !isFiltered && <InstallLine />}
+      {error ? <Problem error={error} /> : data ? <EventList events={data} isFiltered={isFiltered} endRef={endRef} /> : <Loading />}
+      {data && !isFiltered && <InstallLine nextFocus={endRef} />}
       {data && !isFiltered && <InstallDialog />}
     </>
   )
 }
 
-function EventList({ events, isFiltered }: { events: EventSummary[]; isFiltered: boolean }) {
+interface EventListProps {
+  events: EventSummary[]
+  isFiltered: boolean
+  /** The closing text, focusable from code. */
+  endRef: RefObject<HTMLParagraphElement | null>
+}
+
+function EventList({ events, isFiltered, endRef }: EventListProps) {
   if (events.length === 0) {
     return (
-      <p className="py-16 font-serif text-xl">
+      <p ref={endRef} tabIndex={-1} className="py-16 font-serif text-xl">
         {isFiltered ? 'Nic takového se za posledních 24 hodin nenašlo.' : 'Za posledních 24 hodin se nestalo nic, co by prošlo tvým nastavením.'}
       </p>
     )
@@ -81,7 +89,9 @@ function EventList({ events, isFiltered }: { events: EventSummary[]; isFiltered:
         sections(events).map((section) => <CategorySection key={section.category} {...section} />)
       )}
       <footer className="mt-6 border-t border-ink pt-5 text-center font-serif text-lg text-slate">
-        {isFiltered ? 'Víc toho k hledání není.' : 'To je vše podstatné. Hezký den.'}
+        <p ref={endRef} tabIndex={-1}>
+          {isFiltered ? 'Víc toho k hledání není.' : 'To je vše podstatné. Hezký den.'}
+        </p>
       </footer>
     </>
   )
