@@ -1,0 +1,10 @@
+bin/
+obj/
+TestResults/
+.idea/
+.vs/
+.vscode/
+.DS_Store
+.env
+# Downloaded articles and labelling sheets contain publishers' texts; the repo is public.
+/data/
