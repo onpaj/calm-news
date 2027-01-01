@@ -51,6 +51,11 @@ export interface Profile {
   accessKey: string
 }
 
+export interface TopicLevel {
+  keyword: string
+  level: number
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -93,6 +98,9 @@ export const api = {
   profile: () => request<Profile>('/api/profile'),
   saveProfile: (profile: Profile) => request<Profile>('/api/profile', 'PUT', profile),
   deleteProfile: () => request<void>('/api/profile', 'DELETE'),
+  topics: () => request<TopicLevel[]>('/api/profile/topics'),
+  forgetTopic: (keyword: string) => request<void>(`/api/profile/topics?keyword=${encodeURIComponent(keyword)}`, 'DELETE'),
+  forgetAllTopics: () => request<void>('/api/profile/topics', 'DELETE'),
   acceptInvite: (token: string) => request<Profile>(`/api/invites/${encodeURIComponent(token)}/accept`, 'POST'),
   openProfile: (key: string) => request<Profile>(`/api/profile/open/${encodeURIComponent(key)}`, 'POST'),
 }

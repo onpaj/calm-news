@@ -1,4 +1,4 @@
-// The numbers here describe Thresholds.cs, TriagePrompt.cs, CategorySections.cs and DigestStep.cs. Change them together.
+// The numbers here describe Thresholds.cs, TopicPreferences.cs, TriagePrompt.cs, CategorySections.cs and DigestStep.cs. Change them together.
 
 export const SIGNIFICANCE_HELP = (
   <>
@@ -47,6 +47,15 @@ export const CATEGORIES_HELP = (
     </ul>
     <p>Příklad: při nejnižší významnosti 5 stačí u „Více“ asi 4, u „Méně“ je potřeba aspoň 7,1.</p>
     <p>Když nejnižší významnost nastavíš nad 7, znamená „Méně“ totéž co „Skrýt“.</p>
+  </>
+)
+
+export const LEARNED_HELP = (
+  <>
+    <p>Témata, která přehled zná z tvých voleb „Více takových“ a „Méně takových“ u událostí.</p>
+    <p>Každá volba posune témata události o jeden stupeň, nejvýš o šest na každou stranu. Šest stupňů působí stejně jako Méně nebo Více u kategorie.</p>
+    <p>Méně: událost s tím tématem musí být významnější, aby se ukázala. Události s významností od 6,5 se ukážou vždy.</p>
+    <p>Více: ukážou se i méně významné události s tím tématem.</p>
   </>
 )
 
