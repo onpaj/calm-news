@@ -43,7 +43,8 @@ const open = (status = 200, path = '/', events: EventSummary[] = [event]) => {
 const dialog = () => screen.queryByRole('dialog')
 const findDialog = () => screen.findByRole<HTMLDialogElement>('dialog', { name: TITLE })
 const findEventList = () => screen.findByRole('link', { name: event.title })
-const click = (name: string) => userEvent.click(screen.getByRole('button', { name }))
+// Waits for the button: an install event that comes before React has subscribed shows it only a moment later.
+const click = async (name: string) => userEvent.click(await screen.findByRole('button', { name }))
 const line = () => screen.queryByText('Přehled můžeš mít na ploše jako aplikaci.')
 const installButton = () => screen.queryByRole('button', { name: 'Přidat na plochu' })
 const findSettings = () => screen.findByRole('heading', { name: 'Nastavení' })
@@ -272,7 +273,7 @@ test('line replaces the dialog from the next visit', async () => {
 
   await click('Přidat na plochu')
 
-  expect(screen.getByRole('status').textContent).toBe(INSTRUCTION)
+  expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe(INSTRUCTION)
 })
 
 test('line on Android opens the system dialog and goes away', async () => {

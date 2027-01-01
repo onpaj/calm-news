@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { App } from './App'
 import type { EventDetail, Profile } from './api'
 import { CATEGORIES } from './labels'
+import { forgetOverview } from './overviewMemory'
 
 const event: EventDetail = {
   id: 7, title: 'Vláda schválila rozpočet', summary: 'Shrnutí.', category: 'economy', significance: 7, sensationalism: 3, negativity: 5, sourceCount: 3, articleCount: 4,
@@ -38,6 +39,7 @@ function open(path: string, routes: Record<string, Reply | (() => Promise<Reply>
 
 afterEach(() => {
   cleanup()
+  forgetOverview()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })

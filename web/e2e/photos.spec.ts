@@ -73,3 +73,42 @@ test('click on the dimmed thumbnail of a read event opens the detail', async ({ 
   await expect(page).toHaveURL('/udalost/7')
   expect(problems).toEqual([])
 })
+
+test('a long word in a headline does not run into the thumbnail on a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await mock(page)
+  const title = 'Nejvýznamnějšího představitele východoslovenského hospodářství vyšetřují'
+  await page.route('**/api/events', (route) => route.fulfill({ json: [{ ...withPhoto, title }] }))
+  await page.goto('/')
+
+  const heading = page.getByRole('heading', { name: title })
+  await expect(heading).toBeVisible()
+  expect(await heading.evaluate((h) => h.scrollWidth - h.clientWidth)).toBeLessThanOrEqual(0)
+})
+
+for (const width of [160, 330, 1200]) {
+  test(`the text of the detail stays in place when a photo ${width} px wide loads`, async ({ page }, info) => {
+    await mock(page)
+    const { promise: isReleased, resolve: release } = Promise.withResolvers<void>()
+    await page.route('https://i.test/**', async (route) => {
+      await isReleased
+      await route.fulfill({
+        contentType: 'image/svg+xml',
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${Math.round(width / 1.5)}"><rect width="100%" height="100%" fill="slategray"/></svg>`,
+      })
+    })
+    // The page's load event would wait for the photo.
+    await page.goto('/udalost/7', { waitUntil: 'domcontentloaded' })
+    const summary = page.getByText(withPhoto.summary)
+    await expect(summary).toBeVisible()
+    await page.waitForTimeout(700)
+    const before = (await summary.boundingBox())!.y
+
+    release()
+
+    await expect.poll(() => naturalWidth(page)).toBe(width)
+    await page.waitForTimeout(100)
+    expect((await summary.boundingBox())!.y).toBeCloseTo(before, 0)
+    await page.screenshot({ path: info.outputPath(`detail-${width}.png`) })
+  })
+}
