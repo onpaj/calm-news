@@ -10,8 +10,6 @@ public record EventFilter(DateTimeOffset From, DateTimeOffset To, Thresholds Thr
 /// <summary>Events as readers see them. The web, the e-mail, RSS and MCP all ask here, so they agree with each other.</summary>
 public class EventQuery(CalmDbContext db)
 {
-    public const int MaxDigestEvents = 10;
-
     public async Task<IReadOnlyList<Cluster>> FindAsync(EventFilter filter, int limit, CancellationToken ct)
     {
         var (from, to) = (filter.From.ToUniversalTime(), filter.To.ToUniversalTime());

@@ -10,6 +10,7 @@ namespace CalmNews.Api.Endpoints;
 public static class EventEndpoints
 {
     public const int MaxEvents = 50;
+    private const int DefaultEvents = 10;
     private const int FeedDigests = 7;
     private static readonly TimeSpan DefaultPeriod = TimeSpan.FromHours(24);
     private static readonly TimeSpan MaxPeriod = TimeSpan.FromDays(7);
@@ -40,7 +41,7 @@ public static class EventEndpoints
         var filter = new EventFilter(start, end, thresholds, category, q);
         var found = category is null && string.IsNullOrWhiteSpace(q)
             ? await OverviewAsync(query, filter, limit, ct)
-            : await query.FindAsync(filter, Math.Clamp(limit ?? EventQuery.MaxDigestEvents, 1, MaxEvents), ct);
+            : await query.FindAsync(filter, Math.Clamp(limit ?? DefaultEvents, 1, MaxEvents), ct);
         return Results.Ok(found.Select(EventSummaryDto.From));
     }
 

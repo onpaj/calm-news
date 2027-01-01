@@ -37,7 +37,9 @@ public class DigestStep(
             ?? await CreateAsync(profile, today, ct);
         if (digest.SentAt is not null || string.IsNullOrEmpty(profile.DigestEmail) || digest.ClusterIds.Length == 0) return;
 
-        var content = email.Render(today, await events.ByIdsAsync(digest.ClusterIds, ct));
+        // The digest counts as seen once it is sent, so nothing stored in it may be left out here.
+        var sections = EventQuery.Sections(await events.ByIdsAsync(digest.ClusterIds, ct), profile.Thresholds.CategoryOrder, int.MaxValue);
+        var content = email.Render(today, sections);
         await sender.SendAsync(profile.DigestEmail, content, ct);
         digest.SentAt = time.GetUtcNow();
         await db.SaveChangesAsync(ct);
@@ -50,13 +52,13 @@ public class DigestStep(
         var hasEmail = !string.IsNullOrEmpty(profile.DigestEmail);
         var seen = (await db.Digests.Where(d => d.ProfileId == profile.Id && (!hasEmail || d.SentAt != null)).Select(d => d.ClusterIds).ToListAsync(ct))
             .SelectMany(ids => ids).ToHashSet();
-        var found = await events.FindAsync(new EventFilter(now - Period, now, profile.Thresholds), int.MaxValue, ct);
+        var sections = await events.FindSectionsAsync(new EventFilter(now - Period, now, profile.Thresholds), seen, ct);
         var digest = new Digest
         {
             ProfileId = profile.Id,
             Date = today,
             CreatedAt = now,
-            ClusterIds = [.. found.Select(c => c.Id).Where(id => !seen.Contains(id)).Take(EventQuery.MaxDigestEvents)],
+            ClusterIds = [.. sections.SelectMany(s => s.Events).Select(c => c.Id)],
         };
         db.Digests.Add(digest);
         await db.SaveChangesAsync(ct);

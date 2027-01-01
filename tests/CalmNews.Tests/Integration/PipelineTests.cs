@@ -240,6 +240,63 @@ public sealed class PipelineTests(Postgres postgres) : IAsyncDisposable
         Assert.DoesNotContain("Povodně", World.Emails[1].Content.Text);
     }
 
+    /// <summary>Events at 6:30 UTC, collected and digested at 7:00 for a reader who puts sport first.</summary>
+    private async Task SendDigestOfEconomyAndSportAsync()
+    {
+        World.PublishEconomyAndSport(at: World.Now.AddHours(1).AddMinutes(30));
+        World.Now = World.Now.AddHours(2);
+        await _app.Pipeline.CollectAsync(Ct);
+        await AddProfileAsync(thresholds: new Thresholds { CategoryOrder = ["sport", "economy"] });
+        await _app.Pipeline.DigestAsync(Ct);
+    }
+
+    [Fact]
+    public async Task Digest_has_three_events_per_category_under_headings_in_the_readers_order()
+    {
+        await SendDigestOfEconomyAndSportAsync();
+
+        var text = Assert.Single(World.Emails).Content.Text;
+        string[] expected = ["SPORT", "Hokej", "EKONOMIKA", "Inflace", "Koruna", "Mzdy"];
+        var positions = expected.Select(part => text.IndexOf(part, StringComparison.Ordinal)).ToList();
+        Assert.DoesNotContain(-1, positions);
+        Assert.Equal(positions.Order(), positions);
+        Assert.DoesNotContain("Úrokové sazby", text);
+    }
+
+    [Fact]
+    public async Task Event_left_out_of_a_full_section_comes_the_next_day()
+    {
+        await SendDigestOfEconomyAndSportAsync();
+        World.Now = World.Now.AddHours(23).AddMinutes(20);
+        await _app.Pipeline.DigestAsync(Ct);
+
+        Assert.Equal(2, World.Emails.Count);
+        var text = World.Emails[1].Content.Text;
+        Assert.Contains("Úrokové sazby", text);
+        Assert.All(["Inflace", "Koruna", "Mzdy", "Hokej"], title => Assert.DoesNotContain(title, text));
+    }
+
+    [Fact]
+    public async Task Stored_digest_is_sent_whole_even_with_more_events_in_a_category()
+    {
+        World.PublishEconomyAndSport();
+        await _app.Pipeline.CollectAsync(Ct);
+        await AddProfileAsync();
+        World.Now = World.Now.AddHours(2);
+        await _app.ChangeAsync(db => db.Digests.Add(new Digest
+        {
+            ProfileId = db.Profiles.Single().Id,
+            Date = new DateOnly(2027, 1, 4),
+            CreatedAt = World.Now,
+            ClusterIds = [.. db.Clusters.Select(c => c.Id)],
+        }));
+
+        await _app.Pipeline.DigestAsync(Ct);
+
+        var text = Assert.Single(World.Emails).Content.Text;
+        Assert.All(["Inflace", "Koruna", "Mzdy", "Úrokové sazby", "Hokej"], title => Assert.Contains(title, text));
+    }
+
     [Fact]
     public async Task Unsent_digest_is_sent_when_email_works_again()
     {
