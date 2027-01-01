@@ -21,7 +21,8 @@ the web app) stays in the cloud and does not change.
 - With the worker not running and fallback not allowed, work waits quietly and is picked up when the
   worker comes back. Nothing is marked failed because of the wait. Accepted by the owner: events
   scored late can miss the e-mail digest, and events older than 24 hours are no longer fact-checked;
-  both still appear in the web app once scored. `docs/provoz.md` must say so.
+  an event scored later than 24 hours after its last article appears neither in the web overview nor
+  in the digest. `docs/provoz.md` must say so.
 - With no worker key configured, the feature is off and the application behaves exactly as today.
 - The owner can see whether the worker is connected and how much ran on which path.
 

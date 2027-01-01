@@ -78,7 +78,7 @@ dotnet run --project src/CalmNews.Worker
 - Ctrl+C worker zastaví, rozdělané úkoly přeruší.
 - Když předplatné narazí na limit, server worker do obnovení limitu nepoužívá (neví-li čas, 30 minut). Podle `Pipeline__ApiFallback` mezitím dělá práci přes API, nebo ji nechá čekat. Půlhodinovou pauzu dostane worker i po třech nepovedených úkolech za sebou.
 - Se zapnutým `Pipeline__ApiFallback` může článek, který se workeru opakovaně nedaří ohodnotit, v některém z dalších kol skončit na API.
-- S vypnutým práce na worker čeká: později ohodnocené události se nemusí dostat do e-mailového přehledu a události starší 24 hodin se už neověřují. Ve webu se po ohodnocení objeví.
+- S vypnutým práce na worker čeká: později ohodnocené události se nemusí dostat do e-mailového přehledu a události starší 24 hodin se už neověřují. Událost ohodnocená později než 24 hodin po svém posledním článku se neobjeví ani v přehledu na webu, ani v e-mailu.
 - Jestli je worker připojený, ukáže `/api/admin/status` (`worker`). Jeho spotřeba je tam jako `triage-local` a `review-local`.
 
 ## Nastavení nákladů
@@ -89,15 +89,15 @@ dotnet run --project src/CalmNews.Worker
 | `Pipeline__ReviewModel` | `claude-opus-5-6` | `claude-sonnet-5-6` je zhruba o třetinu levnější. |
 | `Pipeline__MaxTriagesPerDay` | 3000 | Strop článků ohodnocených přes API za den. |
 | `Pipeline__ApiFallback` | `true` | Smí se použít API, když worker nemůže. |
-| `Pipeline__MaxLocalReviewsPerDay` | 30 | Strop revizí přes worker za den, ať ti zbude předplatné. |
-| `Pipeline__MaxLocalTriagesPerDay` | 3000 | Totéž pro ohodnocené články. |
+| `Pipeline__MaxLocalReviewsPerDay` | 30 | Strop revizí přes worker za den, ať ti zbude předplatné. Se zapnutým `ApiFallback` jde práce nad strop na placené API. |
+| `Pipeline__MaxLocalTriagesPerDay` | 3000 | Totéž pro ohodnocené články, i s placeným API nad stropem. |
 | `Pipeline__MaxWaitHours` | 12 | S vypnutým `ApiFallback`: po kolika hodinách čekání článků přijde e-mail. |
 
 Trvalá změna patří do `src/CalmNews.Api/appsettings.json`, ne do portálu: `deploy.sh` nastavení z portálu přepíše.
 
 ## Když něco nejde
 
-E-mail přijde vlastníkům předplatného, když dvě hodiny nepřibyl článek, zdroj opakovaně selhává, selhal krok zpracování, dochází denní strop nebo (jen s vypnutým `Pipeline__ApiFallback`) čekají články na lokální worker déle než 12 hodin – pak ho spusť. Podrobnosti jsou v Application Insights `appi-calmnews`:
+E-mail přijde vlastníkům předplatného, když dvě hodiny nepřibyl článek, zdroj opakovaně selhává, selhal krok zpracování, dochází denní strop nebo (jen s vypnutým `Pipeline__ApiFallback`) čekají články na lokální worker déle než `Pipeline__MaxWaitHours` (výchozí 12 hodin). V posledním případě worker buď neběží, nebo běží, ale narazil na limit předplatného či denní strop: `worker` v `/api/admin/status` ukáže, jestli je připojený a má pauzu (`coolDownUntil`), strop poznáš z `usageToday` a `limits`. Podrobnosti jsou v Application Insights `appi-calmnews`:
 
 ```kusto
 traces | where severityLevel >= 2 | order by timestamp desc
