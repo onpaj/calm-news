@@ -540,3 +540,85 @@ test('the actions follow the button for the keyboard and keep the focus in the i
   await userEvent.keyboard('{Enter}')
   expect(document.activeElement).toBe(await screen.findByRole('button', { name: 'Zpět' }))
 })
+
+test.each([
+  ['a press outside', () => fireEvent.pointerDown(screen.getByRole('link', { name: 'Nastavení' }))],
+  ['a swipe back from the content', () => drag(screen.getByRole('article'), SWIPE_LEFT)],
+  ['a swipe back from an action', () => drag(button(MORE), SWIPE_LEFT)],
+])('%s gives the item no focus it did not have', async (_name, closeStrip) => {
+  await openBySwipe()
+  closeStrip()
+  expect(queryButton(MORE)).toBeNull()
+  expect(document.activeElement).toBe(document.body)
+})
+
+test('a press outside returns the focus from an action to the button', async () => {
+  await openBySwipe()
+  button(MORE).focus()
+  fireEvent.pointerDown(document.body)
+  expect(queryButton(MORE)).toBeNull()
+  expect(document.activeElement).toBe(button(TOPICS_BUTTON))
+})
+
+test('a late answer leaves the focus on another item', async () => {
+  const held = heldReply()
+  openTopics({ 'GET /api/events': [200, [event, { ...event, id: 8, title: 'Sparta vyhrála' }]], [PREFER]: held.route })
+  const [first, second] = await screen.findAllByRole('button', { name: TOPICS_BUTTON })
+  await userEvent.click(first!)
+  await userEvent.click(button(LESS))
+  second!.focus()
+
+  await held.answer(200, lessAnswer)
+
+  expect(button('Zpět')).toBeTruthy()
+  expect(document.activeElement).toBe(second)
+})
+
+test.each([
+  ['an answer', 200, 'Zpět'],
+  ['a failure', 500, TOPICS_BUTTON],
+])('%s takes the focus even when the browser did not focus the tapped action', async (_name, status, focused) => {
+  await openBySwipe({ [PREFER]: [status, lessAnswer] })
+  // Unlike userEvent, fireEvent does not focus what it clicks, like Safari.
+  fireEvent.pointerDown(button(LESS))
+  fireEvent.pointerUp(button(LESS))
+  fireEvent.click(button(LESS))
+  await screen.findByText(status === 200 ? /Příště méně/ : PREFER_FAILED)
+  expect(document.activeElement).toBe(button(focused))
+})
+
+test.each([
+  ['clicked away', () => userEvent.click(document.body)],
+  ['visited the search', async () => {
+    screen.getByLabelText('Hledat v událostech').focus()
+    screen.getByLabelText('Hledat v událostech').blur()
+  }],
+])('a late answer takes no focus from a reader who %s', async (_name, leave) => {
+  const held = heldReply()
+  await openBySwipe({ [PREFER]: held.route })
+  await userEvent.click(button(LESS))
+  await leave()
+  expect(document.activeElement).toBe(document.body)
+
+  await held.answer(200, lessAnswer)
+
+  expect(button('Zpět')).toBeTruthy()
+  expect(document.activeElement).toBe(document.body)
+})
+
+test('an answer that comes during a drag back is not erased by the release', async () => {
+  const held = heldReply()
+  await openBySwipe({ [PREFER]: held.route })
+  await tap(button(LESS))
+  const finger = { pointerId: 1, pointerType: 'touch', clientY: 100 }
+  fireEvent.pointerDown(button(LESS), { ...finger, clientX: 80 })
+  fireEvent.pointerMove(button(LESS), { ...finger, clientX: 20 })
+
+  await held.answer(200, lessAnswer)
+  // The browser sends the rest of a captured drag to the item, whose strip is gone.
+  fireEvent.pointerUp(screen.getByRole('article'), { ...finger, clientX: 20 })
+
+  expect(screen.getByText('Příště méně: hokej, sparta praha.')).toBeTruthy()
+  expect(button('Zpět')).toBeTruthy()
+  expect(shift()).toBe('')
+})

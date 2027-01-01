@@ -100,6 +100,28 @@ function usePressOutside(isListening: boolean, onPress: (() => void) | undefined
   return container
 }
 
+/** Null for a mouse, which does not swipe. */
+function pressOf({ pointerId, pointerType, clientX, clientY }: PointerEvent): Drag | null {
+  const isDraggable = pointerType === 'touch' || pointerType === 'pen'
+  return isDraggable ? { pointerId, x: clientX, y: clientY } : null
+}
+
+/** This press only closes the strip, whatever the pointer does next. */
+function pressOnOpenItem(event: PointerEvent, swallowClick: () => void): Drag {
+  swallowClick()
+  // To hear of a release elsewhere too. The browser itself does this for touch and pen.
+  if (event.pointerType === 'mouse') event.currentTarget.setPointerCapture?.(event.pointerId)
+  return { pointerId: event.pointerId, x: event.clientX, y: event.clientY, direction: null }
+}
+
+/** The pointer has moved far enough to tell a swipe from a tap or scrolling. */
+function lock(event: PointerEvent, drag: Drag, direction: Direction | null, swallowClick: () => void): Drag {
+  swallowClick()
+  // Not on pointer down, which would take the click of a plain tap away from the link and the button.
+  if (direction) event.currentTarget.setPointerCapture?.(event.pointerId)
+  return { ...drag, direction }
+}
+
 export function useSwipe({ onSwipe, onOpenActions, isActionsOpen, onCloseActions }: SwipeOptions) {
   const [pull, setPull] = useState<Pull | null>(null)
   const drag = useRef<Drag | null>(null)
@@ -111,17 +133,8 @@ export function useSwipe({ onSwipe, onOpenActions, isActionsOpen, onCloseActions
     if (drag.current && !event.isPrimary) return
     clicks.allow()
     setPull(null)
-    const pressed: Drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY }
-    if (isActionsOpen && !isActionsControl(event.target)) {
-      // This press only closes the strip, whatever the pointer does next.
-      drag.current = { ...pressed, direction: null }
-      clicks.swallow()
-      // To hear of a release elsewhere too. The browser itself does this for touch and pen.
-      if (event.pointerType === 'mouse') event.currentTarget.setPointerCapture?.(event.pointerId)
-      return
-    }
-    const isDraggable = event.pointerType === 'touch' || event.pointerType === 'pen'
-    drag.current = isDraggable ? pressed : null
+    const isOutsideActions = isActionsOpen && !isActionsControl(event.target)
+    drag.current = isOutsideActions ? pressOnOpenItem(event, clicks.swallow) : pressOf(event)
   }
 
   const move = (event: PointerEvent) => {
@@ -131,10 +144,7 @@ export function useSwipe({ onSwipe, onOpenActions, isActionsOpen, onCloseActions
     const dy = event.clientY - current.y
     if (current.direction === undefined) {
       if (Math.hypot(dx, dy) < LOCK_DISTANCE_PX) return
-      drag.current = { ...current, direction: directionOf(dx, dy, isActionsOpen, onOpenActions !== undefined) }
-      clicks.swallow()
-      // Not on pointer down, which would take the click of a plain tap away from the link and the button.
-      if (drag.current.direction) event.currentTarget.setPointerCapture?.(event.pointerId)
+      drag.current = lock(event, current, directionOf(dx, dy, isActionsOpen, onOpenActions !== undefined), clicks.swallow)
     }
     const direction = drag.current?.direction
     if (direction) setPull({ direction, dx })
