@@ -204,6 +204,13 @@ Hard requirements for the invocation:
 - **No file mentions**: the CLI expands `@/path` in the prompt into the file's content by itself,
   even with no tools (confirmed with a marker file). `CLAUDE_CODE_DISABLE_ATTACHMENTS=1` is always
   set, and `@` in the user text is escaped as well, so one CLI change cannot reopen the hole.
+- **Nothing about the owner**: the CLI tells the model the account's e-mail address, the working
+  directory and the operating system, even with its system prompt replaced (confirmed).
+  `CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO=1` removes the directory and the system (confirmed). Nothing
+  documented removes the address, so the worker learns it from `claude auth status --json` and
+  refuses an answer that contains it or the home directory.
+- **No paid extra usage**: a rate-limit event with `isUsingOverage: true` counts as a reached limit,
+  also when the run succeeded.
 - **Not `--bare`**: it skips the keychain, which holds the subscription login.
 - **Subscription, not a key**: `ANTHROPIC_API_KEY` and related variables are removed from the child
   environment, and the worker checks the `init` message's `apiKeySource`; if a key is in use it
