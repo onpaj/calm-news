@@ -45,14 +45,20 @@ public static class Access
         return profile is not null;
     }
 
-    public static async ValueTask<object?> RequireAdmin(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    public static async ValueTask<object?> RequireAdmin(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>
+        HasKey(context.HttpContext, "Admin:Key", "X-Admin-Key") ? await next(context) : Results.Unauthorized();
+
+    public static async ValueTask<object?> RequireWorker(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>
+        IsWorker(context.HttpContext) ? await next(context) : Results.Unauthorized();
+
+    public static bool IsWorker(HttpContext http) => HasKey(http, "Worker:Key", "X-Worker-Key");
+
+    private static bool HasKey(HttpContext http, string setting, string header)
     {
-        var http = context.HttpContext;
-        var expected = http.RequestServices.GetRequiredService<IConfiguration>()["Admin:Key"];
-        var given = http.Request.Headers["X-Admin-Key"].ToString();
+        var expected = http.RequestServices.GetRequiredService<IConfiguration>()[setting];
+        var given = http.Request.Headers[header].ToString();
         // Without a configured key nobody gets in. Constant time, so the key cannot be guessed by measuring.
-        var isAdmin = !string.IsNullOrEmpty(expected)
+        return !string.IsNullOrEmpty(expected)
             && CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(expected)), SHA256.HashData(Encoding.UTF8.GetBytes(given)));
-        return isAdmin ? await next(context) : Results.Unauthorized();
     }
 }

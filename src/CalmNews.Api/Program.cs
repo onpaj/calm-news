@@ -37,9 +37,13 @@ if (!string.IsNullOrEmpty(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_
 builder.Services.AddRateLimiter(limiter =>
 {
     limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    limiter.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http => RateLimitPartition.GetFixedWindowLimiter(
-        http.Connection.RemoteIpAddress?.ToString() ?? "",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = RequestsPerMinute, Window = TimeSpan.FromMinutes(1) }));
+    limiter.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+        // The worker calls more often than a reader may. Only the right key lifts the limit, so guessing stays slow.
+        http.Request.Path.StartsWithSegments("/api/worker") && Access.IsWorker(http)
+            ? RateLimitPartition.GetNoLimiter("worker")
+            : RateLimitPartition.GetFixedWindowLimiter(
+                http.Connection.RemoteIpAddress?.ToString() ?? "",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = RequestsPerMinute, Window = TimeSpan.FromMinutes(1) }));
 });
 builder.Services.Configure<ForwardedHeadersOptions>(forwarded =>
 {
@@ -88,6 +92,7 @@ app.MapGet("/version", (IConfiguration config) => config["AppVersion"] ?? "local
 app.MapEvents();
 app.MapProfiles();
 app.MapAdmin();
+app.MapWorker();
 app.UseWhen(http => http.Request.Path.StartsWithSegments("/mcp"), mcp => mcp.Use(async (http, next) =>
 {
     if (await Access.FindProfileAsync(http)) await next(http);

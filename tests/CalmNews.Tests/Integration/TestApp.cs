@@ -22,7 +22,10 @@ namespace CalmNews.Tests.Integration;
 /// <summary>One server for all tests; every test gets its own database on it.</summary>
 public sealed class Postgres : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("pgvector/pgvector:pg17").Build();
+    // Every test has a pool of its own, which keeps its connections after the test, so the default of 100 is too few.
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("pgvector/pgvector:pg17")
+        .WithCommand("-c", "max_connections=500")
+        .Build();
 
     public string NewDatabase() => new Npgsql.NpgsqlConnectionStringBuilder(_container.GetConnectionString())
     {
