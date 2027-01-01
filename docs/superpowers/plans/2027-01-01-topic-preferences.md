@@ -78,7 +78,7 @@ public static class TopicPreferences
 }
 ```
 
-- `Rank` returns `significance × Factor(level, significance)` for an event of `Thresholds.ImportantFrom` or more, and the smaller of that product and `Thresholds.ImportantFrom` minus `1e-9` for any other event, so one number orders the list and no lifted minor event reaches an important one.
+- `Rank` returns `significance × Factor(level, significance)` for an event of `Thresholds.ImportantFrom` or more, and that product minus a constant larger than the highest possible product (10 × 1.3 = 13) for any other event, so one number orders the list, minor events keep their order by the product and none reaches an important one.
 - `EventFacts` gains a last positional parameter `double TopicLevel = 0`.
 - `Thresholds.ImportantFrom` becomes `public const`.
 - `Thresholds.Accepts` compares `facts.Significance * weight * TopicPreferences.Factor(facts.TopicLevel, facts.Significance)` with `MinSignificance`; everything else in it is unchanged.

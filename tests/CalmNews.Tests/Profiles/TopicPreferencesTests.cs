@@ -27,9 +27,11 @@ public class TopicPreferencesTests
     public void Rank_lifts_and_lowers_events_but_keeps_important_ones_ahead()
     {
         Assert.True(TopicPreferences.Rank(5.8, 2) > TopicPreferences.Rank(6, 0));      // 6.38 > 6
-        Assert.True(TopicPreferences.Rank(6.6, 0) > TopicPreferences.Rank(6.4, 6));    // 8.32 is held under 6.5
+        Assert.True(TopicPreferences.Rank(6.6, 0) > TopicPreferences.Rank(6.4, 6));    // a minor 8.32 stays behind
         Assert.Equal(7, TopicPreferences.Rank(7, -6), 6);                              // not lowered
         Assert.True(TopicPreferences.Rank(6.6, 6) > TopicPreferences.Rank(7, 0));      // 8.58 > 7
+        Assert.True(TopicPreferences.Rank(6.4, 6) > TopicPreferences.Rank(5, 6));      // minor events keep their order
+        Assert.True(TopicPreferences.Rank(6.5, -6) > TopicPreferences.Rank(6.49, 6));  // even at the extremes
     }
 
     [Fact]

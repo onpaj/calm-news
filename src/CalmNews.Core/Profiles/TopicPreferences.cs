@@ -12,8 +12,8 @@ public static class TopicPreferences
     public const double StepWeight = 0.05;
     public const int MaxTopicsPerEvent = 6;
 
-    // Keeps a lifted minor event just under the important ones when ordering.
-    private const double RankMargin = 1e-9;
+    // Puts every minor event below every important one: more than the highest product, 10 × (1 + StepWeight × MaxLevel) = 13.
+    private const double MinorRankOffset = 100;
 
     /// <summary>The keywords an action moves: carried by the most articles first, ties by ordinal order of the keyword.</summary>
     public static IReadOnlyList<string> Topics(IEnumerable<EventKeyword> keywords) =>
@@ -40,6 +40,6 @@ public static class TopicPreferences
     public static double Rank(double significance, double level)
     {
         var rank = significance * Factor(level, significance);
-        return significance >= Thresholds.ImportantFrom ? rank : Math.Min(rank, Thresholds.ImportantFrom - RankMargin);
+        return significance >= Thresholds.ImportantFrom ? rank : rank - MinorRankOffset;
     }
 }
