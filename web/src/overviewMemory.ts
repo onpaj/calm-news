@@ -8,6 +8,8 @@ export interface OverviewSnapshot {
   /** Everything loaded, with the read marks applied. */
   events: EventSummary[]
   scrollY: number
+  /** Where the overview started on the page; the update bar above it may appear before the return. */
+  top: number
 }
 
 /** Only in memory, so that a reload starts fresh. */
@@ -23,6 +25,11 @@ export function recallOverview(locationKey: string): OverviewSnapshot | undefine
 
 export function forgetOverview(): void {
   remembered = undefined
+}
+
+/** Distance from the top of the page, however far it is scrolled. */
+export function pageTop(element: Element | null): number {
+  return element ? element.getBoundingClientRect().top + window.scrollY : 0
 }
 
 /** False when the browser opens the link elsewhere: a modifier key or another button. */

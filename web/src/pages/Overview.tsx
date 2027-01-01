@@ -5,7 +5,7 @@ import { EventItem } from '../components/EventItem'
 import { InstallDialog, InstallLine } from '../components/Install'
 import { Loading, Problem } from '../components/Layout'
 import { CATEGORIES, categoryLabel, longDate } from '../labels'
-import { forgetOverview, isPlainClick, recallOverview, rememberOverview } from '../overviewMemory'
+import { forgetOverview, isPlainClick, pageTop, recallOverview, rememberOverview } from '../overviewMemory'
 import { useLoad } from '../useLoad'
 import { useReadToggles } from '../useReadToggles'
 import { withTransition } from '../viewTransition'
@@ -32,6 +32,7 @@ export function Overview() {
   const [text, setText] = useState(filter.q)
   const { data, error } = useLoad(JSON.stringify(filter), () => api.events(filter), snapshot?.events)
   const read = useReadToggles(data)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const endRef = useRef<HTMLParagraphElement>(null)
   const isFiltered = filter.q !== '' || filter.category !== ''
   // A search looks through read events too, as the server does.
@@ -40,20 +41,33 @@ export function Overview() {
   const isRestored = snapshot !== undefined && data === snapshot.events
   // Before the first paint, so that the top of the page does not flash by.
   useLayoutEffect(() => {
-    if (snapshot) window.scrollTo(0, snapshot.scrollY)
+    if (!snapshot) return
+    const shift = pageTop(titleRef.current) - snapshot.top
+    // A reader who was at the very top stays there and sees the bar.
+    window.scrollTo(0, snapshot.scrollY === 0 ? 0 : snapshot.scrollY + shift)
   }, [snapshot])
+  // The page opened from here inherited the mode set in remember.
+  useLayoutEffect(
+    () => () => {
+      window.history.scrollRestoration = 'auto'
+    },
+    [],
+  )
   // An older snapshot would bring back the filter the reader has left.
   const changeFilter = (part: Partial<typeof filter>) => {
     forgetOverview()
     setFilter({ ...filter, ...part })
   }
   const remember = (click: MouseEvent) => {
-    if (data && isPlainClick(click)) rememberOverview({ locationKey, filter, events: data.map(read.apply), scrollY: window.scrollY })
+    if (!data || !isPlainClick(click)) return
+    rememberOverview({ locationKey, filter, events: data.map(read.apply), scrollY: window.scrollY, top: pageTop(titleRef.current) })
+    // On return the browser would otherwise scroll after us, to a position that knows nothing of the update bar.
+    window.history.scrollRestoration = 'manual'
   }
 
   return (
     <>
-      <h1 className="mt-6 font-serif text-4xl leading-tight first-letter:uppercase sm:text-5xl">{longDate(new Date())}</h1>
+      <h1 ref={titleRef} className="mt-6 font-serif text-4xl leading-tight first-letter:uppercase sm:text-5xl">{longDate(new Date())}</h1>
       <form
         role="search"
         className="mt-8 flex flex-wrap gap-3 text-sm"

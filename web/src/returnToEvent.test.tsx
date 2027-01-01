@@ -16,7 +16,7 @@ const profile: Profile = {
   name: '', digestEmail: null, digestHour: 7, accessKey: 'klic',
   thresholds: { minSignificance: 5, maxSensationalism: 7, maxNegativity: 10, categories: {}, categoryOrder: [] },
 }
-const snapshot: OverviewSnapshot = { locationKey: 'key', filter: { q: '', category: '', includeRead: false }, events: [event], scrollY: 0 }
+const snapshot: OverviewSnapshot = { locationKey: 'key', filter: { q: '', category: '', includeRead: false }, events: [event], scrollY: 0, top: 0 }
 
 const SCROLL_Y = 840
 const SEARCH = new URLSearchParams({ q: 'rozpočet' })
