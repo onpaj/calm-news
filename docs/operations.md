@@ -57,13 +57,17 @@ scripts/worker.sh local     # for a local server, which it also starts
 
 The worker for Azure needs the key `Worker--Key`, which the first run of `infra/deploy.sh` creates. The local one generates its key into `.env` by itself, starts the server with `JOBS_ENABLED=true` and `API_FALLBACK=false`, and so pays nothing for Claude.
 
-`--stats` shows live statistics, in another terminal next to the running worker:
+`--stats` starts the worker and shows live statistics instead of its log:
 
 ```sh
 scripts/worker.sh local --stats     # without "local" for Azure
 ```
 
-Every 2 seconds it updates the requests and tokens of the last minute, the queue, and today's calls, tokens and cost against the daily ceiling. It only reads, so it does not disturb the worker. In the `-local` rows the cost is only indicative: it is what the API would charge, while in fact the subscription covers it.
+Every 2 seconds it updates the requests and tokens of the last minute, the queue, and today's calls, tokens and cost against the daily ceiling. Ctrl+C stops both. The log of the worker is in `src/CalmNews.Worker/bin/worker.log`.
+
+If a worker already runs on this computer, or the output is redirected, `--stats` only shows the statistics and starts nothing. Ctrl+C then leaves the worker running. Only one worker runs at a time: with a worker for the local server, the statistics of Azure show `not connected`.
+
+In the `-local` rows the cost is only indicative: it is what the API would charge, while in fact the subscription covers it.
 
 - `CALM_CONCURRENCY` is the number of requests at once, 1 to 16 (default 4). Do not use 1 with `Pipeline__ApiFallback` on: articles that wait too long for a free slot go to the paid API.
 - Ctrl+C stops the worker and interrupts the work in progress.

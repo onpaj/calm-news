@@ -2,7 +2,7 @@
 # Runs the worker that does the Claude work of calm-news on this machine's subscription. Ctrl+C stops it.
 #   scripts/worker.sh          for the server in Azure (needs az login)
 #   scripts/worker.sh local    for a local server, which it also starts (needs Docker and OPENAI_API_KEY in .env)
-#   scripts/worker.sh [local] --stats    only shows live statistics; run it in another terminal next to the worker
+#   scripts/worker.sh [local] --stats    the same with live statistics; next to a worker that already runs, only the statistics
 # CALM_CONCURRENCY sets how many requests run at once (1 to 16, default 4).
 # Safe to repeat: a worker that already runs is left alone and the key is generated only once.
 set -euo pipefail
@@ -13,15 +13,19 @@ LOCAL_URL=http://localhost:5080
 OUTPUT=src/CalmNews.Worker/bin/Release/net10.0
 # Apart, because a build must not replace the files of a running worker.
 STATS_OUTPUT=src/CalmNews.Worker/bin/Stats
+# The worker writes here while the statistics have the screen.
+WORKER_LOG=src/CalmNews.Worker/bin/worker.log
 USAGE="Usage: scripts/worker.sh [azure|local] [--stats]"
 
 fail() { echo "$1" >&2; exit 1; }
 need() { command -v "$1" >/dev/null || fail "$1 is not installed or not in PATH."; }
 
+running_worker() { pgrep -u "$(id -u)" -f '/net10\.0/CalmNews\.Worker$' | head -n 1 || true; }
+
 # Two workers would keep ending each other's claims.
 leave_if_running() {
   local pid
-  pid=$(pgrep -u "$(id -u)" -f '/net10\.0/CalmNews\.Worker$' | head -n 1 || true)
+  pid=$(running_worker)
   [ -z "$pid" ] || { echo "The worker already runs (process $pid). Stop it with: kill $pid"; exit 0; }
 }
 
@@ -72,8 +76,40 @@ TARGET=${TARGET:-azure}
 
 build() { dotnet build src/CalmNews.Worker -c Release --output "$1" --verbosity quiet --nologo; }
 
+WORKER_PID=
+
+stop_worker() {
+  if kill "$WORKER_PID" 2>/dev/null; then
+    echo "Stopping the worker."
+    wait "$WORKER_PID" || true
+  else
+    echo "The worker ended before the statistics did. The end of $WORKER_LOG:" >&2
+    tail -n 5 "$WORKER_LOG" >&2
+  fi
+}
+
+start_worker_in_background() {
+  # A process group of its own: Ctrl+C would otherwise reach the worker twice, and the second signal ends it at once.
+  set -m
+  "$PWD/$OUTPUT/CalmNews.Worker" >"$WORKER_LOG" 2>&1 </dev/null &
+  WORKER_PID=$!
+  set +m
+  trap stop_worker EXIT
+  trap 'exit 0' INT
+  trap 'exit 129' HUP
+  trap 'exit 143' TERM
+
+  # A worker that cannot start has to say why before the statistics cover the screen.
+  echo "Starting the worker, its log is in $WORKER_LOG"
+  until grep -q 'Working for' "$WORKER_LOG"; do
+    kill -0 "$WORKER_PID" 2>/dev/null || { trap - EXIT; cat "$WORKER_LOG" >&2; fail "The worker did not start."; }
+    sleep 0.5
+  done
+}
+
 need dotnet
-if $IS_STATS; then
+# Redirected statistics are written only once, which is no reason to start a worker.
+if $IS_STATS && { [ -n "$(running_worker)" ] || [ ! -t 1 ]; }; then
   # Looking must not start or rebuild the local server.
   if [ "$TARGET" = local ]; then watch_local; else use_azure; fi
   build "$STATS_OUTPUT"
@@ -86,4 +122,10 @@ need claude
 "use_$TARGET"
 build "$OUTPUT"
 export CALM_SERVER_URL CALM_WORKER_KEY
+if $IS_STATS; then
+  start_worker_in_background
+  # Not exec: the worker has to be stopped afterwards.
+  "$PWD/$OUTPUT/CalmNews.Worker" --stats
+  exit
+fi
 exec "$PWD/$OUTPUT/CalmNews.Worker"

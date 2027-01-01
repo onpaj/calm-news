@@ -54,7 +54,7 @@ const rows=(id,data)=>{const h=[...$(id).closest('table').querySelectorAll('th')
 $(id).innerHTML=data.map(r=>'<tr>'+r.map((c,i)=>`<td data-l="${h[i]}">${i?c:`<code>${c}</code>`}</td>`).join('')+'</tr>').join('')}
 rows('sw',[
 ['local','<code>scripts/worker.sh</code>','Azure','The worker works for a server on your computer, which it builds and starts first.'],
-['--stats','<code>scripts/worker.sh</code>','off','Only shows live statistics: the last minute, the queue and the cost of today. Run it in a second terminal next to the worker.'],
+['--stats','<code>scripts/worker.sh</code>','off','Runs the worker with live statistics instead of its log: the last minute, the queue and the cost of today. Next to a worker that already runs, it only shows the statistics.'],
 ['CALM_CONCURRENCY','before <code>scripts/worker.sh</code>','4','How many requests the worker runs at once, 1 to 16.'],
 ['API_FALLBACK','before a local command','<code>worker.sh local</code>: false, plain compose: true','The paid Claude API may be used when the worker cannot do the work. On in Azure (<code>Pipeline__ApiFallback</code>).'],
 ['JOBS_ENABLED','before <code>docker compose</code>','false','Turns on fetching and processing of news locally. <code>worker.sh local</code> turns it on by itself.'],
