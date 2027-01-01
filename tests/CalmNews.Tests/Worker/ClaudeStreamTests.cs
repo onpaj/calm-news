@@ -12,6 +12,7 @@ public class ClaudeStreamTests
     private const string Success = """{"type":"result","is_error":false,"structured_output":{"a":1},"modelUsage":{}}""";
     private const string Unstructured = $$"""{"type":"result","is_error":false,"result":"the answer","modelUsage":{{WorkDone}}}""";
     private const string NoAnswer = "The CLI gave no structured answer.";
+    private const string PaidUsage = "The subscription is using paid extra usage.";
     private const string Search = """{"type":"assistant","message":{"content":[{"type":"tool_use","name":"WebSearch"}]}}""";
 
     private static readonly LlmRequest Triage = new("claude-haiku-5-5", "low", 4096, "s", "u", Schema.Object());
@@ -149,6 +150,39 @@ public class ClaudeStreamTests
     public void Answer_counts_even_when_it_used_up_the_limit() =>
         Assert.Equal("""{"a":1}""", Answer(Read(Rejected, Success)).Text);
 
+    [Theory]
+    [InlineData("allowed")]
+    [InlineData("allowed_warning")]
+    [InlineData("rejected")]
+    public void Paid_extra_usage_is_a_limit_even_after_a_success(string status) =>
+        Assert.Equal(
+            new WorkerFailure(WorkerFailureKind.Limit, PaidUsage, DateTimeOffset.FromUnixTimeSeconds(1799092800)),
+            Failure(Read(Overage(status), Success)));
+
+    [Fact]
+    public void Paid_extra_usage_is_a_limit_after_a_failure() =>
+        Assert.Equal(
+            new WorkerFailure(WorkerFailureKind.Limit, PaidUsage, DateTimeOffset.FromUnixTimeSeconds(1799092800)),
+            Failure(Read(Overage("allowed"), Failed(WorkDone))));
+
+    [Fact]
+    public void Paid_extra_usage_without_a_time_has_no_retry_time() =>
+        Assert.Equal(
+            new WorkerFailure(WorkerFailureKind.Limit, PaidUsage),
+            Failure(Read("""{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","isUsingOverage":true}}""", Success)));
+
+    [Fact]
+    public void Success_without_paid_extra_usage_is_an_answer() =>
+        Assert.Equal("""{"a":1}""", Answer(Read(Overage("allowed").Replace("true", "false"), Success)).Text);
+
+    [Fact]
+    public void Only_the_last_event_decides_about_paid_extra_usage() =>
+        Assert.NotNull(Read(Overage("allowed"), Overage("allowed").Replace("true", "false"), Success).Response);
+
+    [Fact]
+    public void Refused_login_stops_the_worker_even_with_paid_extra_usage() =>
+        Assert.Throws<UnsafeCliException>(() => Read(Overage("allowed"), Failed(WorkDone, 401)));
+
     [Fact]
     public void Success_without_structured_output_is_an_error() =>
         Assert.Equal(new WorkerFailure(WorkerFailureKind.Error, NoAnswer), Failure(Read(Unstructured)));
@@ -238,6 +272,9 @@ public class ClaudeStreamTests
     [InlineData("""{"type":"system","subtype":"init","apiKeySource":"x","apiKeySource":"none","tools":[],"mcp_servers":[]}""")]
     public void Init_that_is_not_certainly_safe_is_refused(string init) =>
         Assert.Throws<UnsafeCliException>(() => ClaudeStream.CheckInit(ClaudeMessage.Parse(init)!));
+
+    private static string Overage(string status) =>
+        $$$"""{"type":"rate_limit_event","rate_limit_info":{"status":"{{{status}}}","resetsAt":1799092800,"isUsingOverage":true}}""";
 
     private static string Failed(string modelUsage, int? status = null) =>
         $$"""{"type":"result","is_error":true,"api_error_status":{{status?.ToString() ?? "null"}},"result":"reason","modelUsage":{{modelUsage}}}""";

@@ -100,7 +100,7 @@ public sealed class ClaudeCli(string executable, string workingDirectory) : ICla
         }
         catch (OutputTooLongException e)
         {
-            return ClaudeStream.Failed(WorkerFailureKind.Error, e.Message);
+            return ClaudeStream.Interrupted(messages, WorkerFailureKind.Error, e.Message);
         }
         finally
         {
@@ -194,8 +194,8 @@ public sealed class ClaudeCli(string executable, string workingDirectory) : ICla
         }
 
         // Without a connection the CLI only keeps retrying, which says nothing about the input.
-        return ClaudeStream.Failed(
-            HasModelStarted(messages) ? WorkerFailureKind.Error : WorkerFailureKind.Limit, TimeoutMessage);
+        return ClaudeStream.Interrupted(
+            messages, HasModelStarted(messages) ? WorkerFailureKind.Error : WorkerFailureKind.Limit, TimeoutMessage);
     }
 
     private async Task StopAsync(Process process)

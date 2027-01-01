@@ -299,6 +299,21 @@ public sealed class ClaudeCliTests : IDisposable
         Assert.Equal(expected, result.Failure?.Kind);
     }
 
+    [Theory]
+    [InlineData("sleep 30")]
+    [InlineData("cat /dev/zero")]
+    public async Task Paid_extra_usage_is_noticed_even_without_a_result(string ending)
+    {
+        var cli = Cli(
+            ShortTimeout, Print(Init),
+            Print("""{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","isUsingOverage":true}}"""),
+            Print(Assistant), ending);
+
+        var result = await cli.RunAsync(Request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(WorkerFailureKind.Limit, result.Failure?.Kind);
+    }
+
     private static string Print(string line) => $"printf '%s\\n' '{line}'";
 
     private static string Echo(string expression) =>

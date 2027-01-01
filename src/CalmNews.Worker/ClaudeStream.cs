@@ -15,6 +15,7 @@ public static class ClaudeStream
 {
     private const int MaxMessageLength = 500;
     private const string WebSearch = "WebSearch";
+    private const string PaidUsageMessage = "The subscription is using paid extra usage.";
 
     private static readonly IReadOnlyList<string> AllowedTools = ["StructuredOutput", WebSearch];
 
@@ -48,6 +49,11 @@ public static class ClaudeStream
             return new WorkerResult(Failure: ReadFailure(messages, result, errorOutput));
         }
 
+        if (ReadPaidUsage(messages) is { } paidUsage)
+        {
+            return new WorkerResult(Failure: paidUsage);
+        }
+
         // The model only hears about its limit in the prompt, so going a little over is tolerated.
         var searches = CountSearches(messages);
         if (searches > 2 * request.MaxSearches)
@@ -58,6 +64,10 @@ public static class ClaudeStream
         return new WorkerResult(
             new LlmResponse("end_turn", answer.ToJsonString(CoreJson.Options), ReadUsage(result), ReadSearchUrls(messages)));
     }
+
+    /// <summary>For a run that was ended before its result.</summary>
+    internal static WorkerResult Interrupted(IReadOnlyList<JsonNode> messages, WorkerFailureKind kind, string message) =>
+        ReadPaidUsage(messages) is { } paidUsage ? new WorkerResult(Failure: paidUsage) : Failed(kind, message);
 
     internal static WorkerResult Failed(WorkerFailureKind kind, string message) =>
         new(Failure: new WorkerFailure(kind, Cut(message)));
@@ -82,7 +92,12 @@ public static class ClaudeStream
             throw new UnsafeCliException(message);
         }
 
-        var limit = Child(OfType(messages, "rate_limit_event").LastOrDefault(), "rate_limit_info");
+        if (ReadPaidUsage(messages) is { } paidUsage)
+        {
+            return paidUsage;
+        }
+
+        var limit = LastLimit(messages);
         // allowed_warning only announces a limit.
         var isLimitReached = Text(limit, "status") is { } state && !state.StartsWith("allowed", StringComparison.Ordinal);
         if (isLimitReached || status is 429)
@@ -96,6 +111,19 @@ public static class ClaudeStream
         var mayBeTheInput = hasWorked || isUnreadable || status is 400 or 413;
         return new WorkerFailure(mayBeTheInput ? WorkerFailureKind.Error : WorkerFailureKind.Limit, message);
     }
+
+    /// <summary>Runs go on past the limit when the owner pays for them, so an answer does not mean that all is well.</summary>
+    private static WorkerFailure? ReadPaidUsage(IReadOnlyList<JsonNode> messages)
+    {
+        var limit = LastLimit(messages);
+        // The status may still be an allowed one, but the limit is reached, so the time is the one to wait for.
+        return IsTrue(Child(limit, "isUsingOverage"))
+            ? new WorkerFailure(WorkerFailureKind.Limit, PaidUsageMessage, ReadTime(limit, "resetsAt"))
+            : null;
+    }
+
+    private static JsonNode? LastLimit(IReadOnlyList<JsonNode> messages) =>
+        Child(OfType(messages, "rate_limit_event").LastOrDefault(), "rate_limit_info");
 
     // The top-level usage of the result leaves out the calls made for searching; modelUsage has them all.
     private static LlmUsage ReadUsage(JsonNode? result) =>
