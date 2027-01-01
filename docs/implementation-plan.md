@@ -25,7 +25,7 @@ Mimo rozsah první verze: nativní mobilní aplikace, komentáře, vlastní reda
 | R4 | Revize nevrací „procento pravdivosti", ale štítek ověřenosti a rozpad na tvrzení. | U čerstvých zpráv model pravdu nepozná. Umí ale porovnat zdroje, dohledat primární zdroj a označit tvrzení z jediného zdroje. |
 | R5 | Plný text článku se stahuje jen pro revizi a nikde se nezobrazuje. | Menší zátěž webů vydavatelů a menší riziko s autorskými právy. UI ukazuje vlastní shrnutí a odkazy na zdroje. |
 | R6 | .NET 10, PostgreSQL s pgvector, React PWA, jeden Docker image. | Stejný styl jako Heblo, jen na aktuálním LTS (.NET 8 je od listopadu 2026 bez podpory). |
-| R7 | Databáze je nová DB na existujícím PostgreSQL serveru Hebla, s vlastní rolí. | Žádný další server. Rozšíření `vector` už na tom serveru běží. |
+| R7 | Databáze běží na vlastním malém PostgreSQL serveru (B1ms). Změna z 1. 1. 2027, původně měla být na serveru Hebla. | Server Hebla je na hraně: paměť až 96 %, spojení 36 z 50. Další aplikace by ohrozila Heblo. |
 | R8 | Modely jsou konfigurace, ne konstanta v kódu. U každého hodnocení se ukládá model a verze promptu. | Ceny a kvalita se budou ladit (viz kapitola 9) a staré skóre musí jít odlišit od nového. |
 | R9 | První verze nemá uživatelské účty. Přístup je přes pozvánkový odkaz, profil prahů je uložený na serveru pod anonymním ID. | Sdílení s pár lidmi bez stavby přihlašování. Účty lze doplnit později. |
 
@@ -109,9 +109,9 @@ Pro každý článek ve stavu `embedded`:
 4. Mezi prahy: rozhodnutí se odloží na triáž. Ta dostane až 3 kandidátní clustery (věcný titulek a čas) a vrátí, ke kterému článek patří, nebo že k žádnému.
 5. Přepočítej agregáty clusteru (viz 5.5).
 
-Výchozí hodnoty `T_high = 0,82` a `T_low = 0,68` jsou odhad. Skutečné hodnoty určí fáze 0 na označených párech (viz 10).
+Výchozí hodnoty jsou `T_high = 0,82` a `T_low = 0,62`. Vycházejí z pročtení 60 párů ve fázi 0, ruční označení je může ještě posunout (viz 10).
 
-Jednou denně běží slučování: dva clustery s podobností centroidů nad `T_high` a překryvem v čase se spojí. Řeší to případ, kdy o stejné události vyšly první články ve stejné minutě.
+Po každém sběru běží slučování: dva clustery s podobností centroidů nad `T_high` a překryvem v čase se spojí. Řeší to případ, kdy o stejné události vyšly první články ve stejné minutě.
 
 ### 5.4 Triáž (jedno volání na článek)
 
@@ -215,19 +215,16 @@ Seznam je záměrně konečný. Žádné nekonečné scrollování ani notifikac
 
 ## 8. Infrastruktura a provoz
 
-- **Resource group** `rg-calmnews`: Web App for Containers (Linux, Always On), Key Vault, Application Insights, Azure Communication Services pro e-mail.
-- **Databáze**: nová DB `calmnews` na existujícím PostgreSQL serveru, role `calmnews_app` s právy jen na tuto DB, `CREATE EXTENSION vector`, `Max Pool Size=10`, aby aplikace nemohla vyčerpat spojení sdíleného serveru.
+- **Resource group** `rg-calmnews`: vlastní plán B1, Web App for Containers (Linux, Always On), PostgreSQL, Container Registry, Key Vault, Application Insights, Azure Communication Services pro e-mail.
+- **Databáze**: vlastní PostgreSQL Flexible Server B1ms s rozšířením `vector`. Bez HNSW indexu: hledá se jen v posledních 72 hodinách, což je pár tisíc řádků, a přesné hledání je tam rychlé a nic nevynechá.
 - **Tajné údaje** jen v Key Vaultu (`ConnectionStrings--Default`, `Anthropic--ApiKey`, `OpenAI--ApiKey`, `Email--ConnectionString`, `Admin--Key`). Aplikace je čte přes managed identity.
-- **Image**: GitHub Container Registry.
+- **Image**: Azure Container Registry. Aplikace z něj stahuje přes managed identity, takže není potřeba žádné heslo.
 - **CI/CD** (GitHub Actions): na PR build, testy, lint. Na `main` build image a nasazení. Přihlášení do Azure přes OIDC, bez uložených hesel.
 - **Migrace** se aplikují při startu aplikace. Instance je jedna, takže souběh nehrozí.
 - **IaC**: Bicep v `infra/`, nasazení resource group jedním příkazem.
 - **Monitoring**: health endpoint, alert na „žádný nový článek 2 hodiny", na selhávající zdroj a na 80 % denního rozpočtu revizí.
 
-Před nasazením je potřeba ověřit dvě věci, ke kterým jsem z prostředí, kde plán vznikal, neměl přístup:
-
-- jestli je PostgreSQL server dostupný z nové aplikace (firewall, nebo privátní síť s nutnou VNet integrací),
-- jestli jeho velikost unese další databázi s HNSW indexem.
+Obsluhu popisuje [provoz.md](provoz.md).
 
 ## 9. Modely a náklady
 
@@ -246,6 +243,18 @@ Předpoklady odhadu: 1 200 článků denně, triáž zhruba 1 900 vstupních a 5
 Navržené výchozí nastavení: triáž na Haiku 5.5, revize na Opus 5.6. Fáze 0 změří skutečnou spotřebu i kvalitu obou variant revize a podle toho se rozhodne. Opus 5.6 vyžaduje u organizace 30denní uchovávání dat.
 
 Pojistky proti překvapení na faktuře: denní strop revizí, `max_uses` u vyhledávání (výchozí 5 na revizi), záznam spotřeby v `llm_usage` a alert.
+
+### Naměřeno 1. 1. 2027
+
+Triáž 369 článků a 15 revizí každým modelem nad stejnými událostmi:
+
+| Krok | Model | Tokeny (vstup / výstup) | Cena za kus | Za měsíc |
+|---|---|---|---|---|
+| Triáž | Haiku 5.5 | 2 970 / 470 | 0,0005 USD | ~20 USD při 1 200 článcích denně |
+| Revize | Opus 5.6 | 58 760 / 3 306, 3,9 hledání | 0,34 USD | ~255 USD při 25 denně, **~102 USD při 10 denně** |
+| Revize | Sonnet 5.6 | 78 470 / 3 955, 3,7 hledání | 0,23 USD | ~175 USD při 25 denně, ~70 USD při 10 denně |
+
+Revize jsou zhruba dvakrát dražší než odhad, hlavně kvůli textům z vyhledávání. Proto je výchozí strop **10 revizí denně** místo 25: drží náklady u původního odhadu a odpovídá nejvýš deseti událostem v denním přehledu. Model zůstává Opus 5.6. Která varianta je přesnější, ukáže až ruční označení zlaté sady.
 
 Možnosti, jak náklady dál snížit, pokud to bude potřeba: Batch API pro triáž (poloviční cena, zpoždění do hodiny), více článků v jednom volání triáže, vyšší práh revize.
 
@@ -352,8 +361,8 @@ Výběr zdrojů a jejich váhy důvěryhodnosti jsou redakční rozhodnutí, kte
 
 ## 14. Otevřené otázky
 
-1. **Model pro revizi**: Opus 5.6, nebo Sonnet 5.6? Rozhodne se po měření ve fázi 0.
-2. **Hosting**: vlastní App Service plán (plná izolace, zhruba 13 USD měsíčně za B1), nebo sdílený plán s Heblem (bez dalších nákladů, ale sdílené CPU a paměť)?
+1. **Model pro revizi**: zatím Opus 5.6 se stropem 10 revizí denně. Definitivně rozhodne označení zlaté sady (kapitola 9).
+2. **Hosting**: rozhodnuto, vlastní plán B1. Plán Hebla má paměť v průměru na 80 %.
 3. **Zdroje**: je seznam v kapitole 12 správný výchozí výběr? Přidat regionální nebo oborové weby?
 4. **Jazyk přehledu** u zahraničních zpráv: překládat shrnutí do češtiny (plán s tím počítá), nebo nechat v originále?
 5. **E-mail**: stačí Azure Communication Services, nebo použít poskytovatele, kterého už používá Heblo?

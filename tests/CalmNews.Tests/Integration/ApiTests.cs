@@ -1,0 +1,221 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json.Nodes;
+using CalmNews.Infrastructure.Data;
+
+namespace CalmNews.Tests.Integration;
+
+public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
+{
+    private readonly TestApp _app = new(postgres);
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public ValueTask DisposeAsync() => _app.DisposeAsync();
+
+    private async Task<(HttpClient Client, string Key)> ReaderAsync()
+    {
+        await _app.ChangeAsync(db =>
+        {
+            if (!db.Invites.Any()) db.Invites.Add(new Invite { Token = "pozvanka", CreatedAt = _app.World.Now });
+        });
+        var client = _app.CreateClient();
+        var response = await client.PostAsync("/api/invites/pozvanka/accept", null, Ct);
+        response.EnsureSuccessStatusCode();
+        return (client, (string)(await response.Content.ReadFromJsonAsync<JsonNode>(Ct))!["accessKey"]!);
+    }
+
+    private static Task<JsonNode?> GetAsync(HttpClient client, string url) => client.GetFromJsonAsync<JsonNode>(url, Ct);
+
+    private static object Profile(double min = 5, string? email = null, int hour = 7, Dictionary<string, double>? categories = null) => new
+    {
+        name = "Já",
+        digestEmail = email,
+        digestHour = hour,
+        thresholds = new { minSignificance = min, maxSensationalism = 7, maxNegativity = 10, categories = categories ?? [] },
+    };
+
+    private async Task PublishAsync()
+    {
+        _app.World.Publish("ct24", "Povodně", 0, 8);
+        _app.World.Publish("novinky", "Drobnost", 1.5, 3);
+        await _app.Pipeline.CollectAsync(Ct);
+    }
+
+    [Theory]
+    [InlineData("/api/events")]
+    [InlineData("/api/events/1")]
+    [InlineData("/api/profile")]
+    [InlineData("/api/admin/status")]
+    public async Task Nothing_is_readable_without_access(string url) =>
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _app.CreateClient().GetAsync(url, Ct)).StatusCode);
+
+    [Fact]
+    public async Task Two_readers_see_events_by_their_own_thresholds()
+    {
+        await PublishAsync();
+        var (first, firstKey) = await ReaderAsync();
+        var (second, secondKey) = await ReaderAsync();
+        (await second.PutAsJsonAsync("/api/profile", Profile(min: 2), Ct)).EnsureSuccessStatusCode();
+
+        Assert.NotEqual(firstKey, secondKey);
+        Assert.Single((await GetAsync(first, "/api/events"))!.AsArray());
+        Assert.Equal(2, (await GetAsync(second, "/api/events"))!.AsArray().Count);
+        Assert.Equal(2, (await GetAsync(first, "/api/events?minSignificance=1"))!.AsArray().Count);
+    }
+
+    [Fact]
+    public async Task Detail_shows_review_with_claims_and_original_articles()
+    {
+        await PublishAsync();
+        await _app.Pipeline.ReviewAsync(Ct);
+        var (client, _) = await ReaderAsync();
+        var id = (long)(await GetAsync(client, "/api/events"))![0]!["id"]!;
+
+        var detail = (await GetAsync(client, $"/api/events/{id}"))!;
+
+        Assert.Equal("confirmed", (string?)detail["verdict"]);
+        Assert.Equal("reported", (string?)detail["review"]!["claims"]![0]!["status"]);
+        Assert.Equal("https://urad.test/tz", (string?)detail["review"]!["primarySourceUrl"]);
+        Assert.Equal("Povodně", (string?)detail["articles"]![0]!["title"]);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/events/999999", Ct)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("povod", 1)]
+    [InlineData("rozpočet", 1)]
+    [InlineData("100%", 0)]
+    public async Task Search_covers_titles_and_keywords_and_treats_wildcards_as_text(string text, int expected)
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+
+        Assert.Equal(expected, (await GetAsync(client, $"/api/events?q={Uri.EscapeDataString(text)}"))!.AsArray().Count);
+    }
+
+    [Fact]
+    public async Task Invalid_settings_are_refused()
+    {
+        var (client, _) = await ReaderAsync();
+        foreach (var bad in new[] { Profile(min: 11), Profile(email: "neni-email"), Profile(hour: 24), Profile(categories: new() { ["x"] = 1 }) })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/profile", bad, Ct)).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task Access_key_opens_the_same_profile_elsewhere()
+    {
+        var (client, key) = await ReaderAsync();
+        (await client.PutAsJsonAsync("/api/profile", Profile(min: 9), Ct)).EnsureSuccessStatusCode();
+
+        var phone = _app.CreateClient();
+        (await phone.PostAsync($"/api/profile/open/{key}", null, Ct)).EnsureSuccessStatusCode();
+
+        Assert.Equal(9, (double)(await GetAsync(phone, "/api/profile"))!["thresholds"]!["minSignificance"]!);
+    }
+
+    [Fact]
+    public async Task Revoked_invitation_lets_nobody_in()
+    {
+        var admin = _app.CreateClient();
+        admin.DefaultRequestHeaders.Add("X-Admin-Key", TestApp.AdminKey);
+        var invite = await (await admin.PostAsJsonAsync("/api/admin/invites", new { note = "test" }, Ct)).Content.ReadFromJsonAsync<JsonNode>(Ct);
+        var token = (string)invite!["token"]!;
+        Assert.Equal($"https://calm.test/pozvanka/{token}", (string?)invite["url"]);
+
+        (await _app.CreateClient().PostAsync($"/api/invites/{token}/accept", null, Ct)).EnsureSuccessStatusCode();
+        (await admin.DeleteAsync($"/api/admin/invites/{token}", Ct)).EnsureSuccessStatusCode();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _app.CreateClient().PostAsync($"/api/invites/{token}/accept", null, Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Invitation_admits_only_a_few_people()
+    {
+        await ReaderAsync();
+        for (var i = 0; i < 4; i++) await ReaderAsync();
+
+        var sixth = await _app.CreateClient().PostAsync("/api/invites/pozvanka/accept", null, Ct);
+
+        Assert.Equal(HttpStatusCode.NotFound, sixth.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("cross-site", HttpStatusCode.Forbidden)]
+    [InlineData("same-site", HttpStatusCode.Forbidden)]
+    [InlineData("same-origin", HttpStatusCode.OK)]
+    public async Task Another_site_cannot_switch_the_reader_to_a_different_profile(string site, HttpStatusCode expected)
+    {
+        var (_, key) = await ReaderAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/profile/open/{key}");
+        request.Headers.Add("Sec-Fetch-Site", site);
+
+        Assert.Equal(expected, (await _app.CreateClient().SendAsync(request, Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Feed_has_the_events_of_the_digest()
+    {
+        await PublishAsync();
+        var (_, key) = await ReaderAsync();
+        _app.World.Now = _app.World.Now.AddHours(2);
+        await _app.Pipeline.DigestAsync(Ct);
+
+        var xml = await _app.CreateClient().GetStringAsync($"/feed.xml?profile={key}", Ct);
+
+        Assert.Contains("Věcně: Povodně", xml);
+        Assert.DoesNotContain("Drobnost", xml);
+        Assert.Equal(HttpStatusCode.NotFound, (await _app.CreateClient().GetAsync($"/feed.xml?profile={Guid.NewGuid()}", Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Status_reports_sources_and_spending()
+    {
+        await PublishAsync();
+        var admin = _app.CreateClient();
+        admin.DefaultRequestHeaders.Add("X-Admin-Key", TestApp.AdminKey);
+
+        var status = (await GetAsync(admin, "/api/admin/status"))!;
+
+        Assert.Equal(16, status["sources"]!.AsArray().Count);
+        Assert.Contains(status["usageToday"]!.AsArray(), u => (string?)u!["stage"] == "triage" && (int)u["calls"]! == 2);
+    }
+
+    private static async Task<(HttpStatusCode Status, string Body)> McpAsync(HttpClient client, string method, object parameters)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method, @params = parameters }),
+        };
+        request.Headers.Accept.ParseAdd("application/json, text/event-stream");
+        using var response = await client.SendAsync(request, Ct);
+        return (response.StatusCode, Encoding.UTF8.GetString(await response.Content.ReadAsByteArrayAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task Mcp_uses_the_profile_of_the_token()
+    {
+        await PublishAsync();
+        var (_, key) = await ReaderAsync();
+        var client = _app.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await McpAsync(client, "tools/list", new { })).Status);
+
+        client.DefaultRequestHeaders.Authorization = new("Bearer", key);
+        var (status, tools) = await McpAsync(client, "tools/list", new { });
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.All(["search_events", "get_event", "top_events"], name => Assert.Contains(name, tools));
+
+        var (_, top) = await McpAsync(client, "tools/call", new { name = "top_events", arguments = new { } });
+        Assert.Contains("Povodn", top);
+        Assert.DoesNotContain("Drobnost", top);
+    }
+
+    [Fact]
+    public async Task Health_answers_and_unknown_api_path_is_not_the_web_page()
+    {
+        Assert.Equal("Healthy", await _app.CreateClient().GetStringAsync("/health", Ct));
+        Assert.Equal(HttpStatusCode.NotFound, (await _app.CreateClient().GetAsync("/api/nic", Ct)).StatusCode);
+    }
+}

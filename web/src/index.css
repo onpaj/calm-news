@@ -1,0 +1,69 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/literata';
+@import '@fontsource-variable/instrument-sans';
+
+@theme {
+  --font-serif: 'Literata Variable', Georgia, serif;
+  --font-sans: 'Instrument Sans Variable', system-ui, sans-serif;
+  --color-mist: var(--mist);
+  --color-haze: var(--haze);
+  --color-ink: var(--ink);
+  --color-slate: var(--slate);
+  --color-line: var(--line);
+  --color-deep: var(--deep);
+  --color-moon: var(--moon);
+  --color-rust: var(--rust);
+}
+
+:root {
+  color-scheme: light dark;
+  --mist: #e8edef;
+  --haze: #dbe3e6;
+  --ink: #1b2a33;
+  --slate: #4d616c;
+  --line: #b9c7cd;
+  --deep: #1f566f;
+  --moon: #c79a4b;
+  --rust: #a2482b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --mist: #14202a;
+    --haze: #1d2d39;
+    --ink: #e3eaec;
+    --slate: #9db0ba;
+    --line: #364956;
+    --deep: #93c6dc;
+    --moon: #ecd9a8;
+    --rust: #ef9f80;
+  }
+}
+
+body {
+  background: linear-gradient(var(--haze), var(--mist) 22rem) no-repeat var(--mist);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  min-height: 100vh;
+}
+
+:focus-visible {
+  outline: 2px solid var(--deep);
+  outline-offset: 3px;
+}
+
+input[type='range'] {
+  accent-color: var(--deep);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rise {
+    animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}

@@ -1,0 +1,11 @@
+**
+!Directory.Build.props
+!src
+!web
+!eval/sources.json
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/test-results
+**/.env*

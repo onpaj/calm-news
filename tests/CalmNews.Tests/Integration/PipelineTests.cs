@@ -1,0 +1,273 @@
+using CalmNews.Core.Profiles;
+using CalmNews.Core.Review;
+using CalmNews.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace CalmNews.Tests.Integration;
+
+// Angles: cos 0.1 = 0.995 (same event), cos 0.75 = 0.73 (unclear), cos 1.5 = 0.07 (different).
+public sealed class PipelineTests(Postgres postgres) : IAsyncDisposable
+{
+    private readonly TestApp _app = new(postgres);
+
+    private World World => _app.World;
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public ValueTask DisposeAsync() => _app.DisposeAsync();
+
+    private Task<List<Cluster>> ClustersAsync() =>
+        _app.QueryAsync(db => db.Clusters.Include(c => c.Articles).OrderBy(c => c.Id).ToListAsync(Ct));
+
+    private Task AddProfileAsync(string? email = "ctenar@example.com", Thresholds? thresholds = null) => _app.ChangeAsync(db =>
+        db.Profiles.Add(new Profile { Id = Guid.NewGuid(), DigestEmail = email, Thresholds = thresholds ?? new Thresholds(), CreatedAt = World.Now }));
+
+    [Fact]
+    public async Task Articles_about_one_event_become_one_event()
+    {
+        World.Publish("ct24", "Rozpočet A", 0.0, 6);
+        World.Publish("novinky", "Rozpočet B", 0.1, 5);
+        World.Publish("irozhlas", "Hokej", 1.5, 2);
+
+        await _app.Pipeline.CollectAsync(Ct);
+
+        var clusters = await ClustersAsync();
+        Assert.Equal([2, 1], clusters.Select(c => c.ArticleCount));
+        Assert.Equal(6.5, clusters[0].Significance);
+        Assert.Equal(2, clusters[0].SourceCount);
+        Assert.StartsWith("Věcně: Rozpočet", clusters[0].NeutralTitle);
+        Assert.All(clusters.SelectMany(c => c.Articles), a => Assert.Equal(ArticleStatus.Triaged, a.Status));
+    }
+
+    [Fact]
+    public async Task Running_again_pays_for_nothing_new()
+    {
+        World.Publish("ct24", "Rozpočet", 0);
+        await _app.Pipeline.CollectAsync(Ct);
+        await _app.Pipeline.CollectAsync(Ct);
+
+        Assert.Single(World.Triages);
+        Assert.Equal(1, await _app.QueryAsync(db => db.LlmUsage.Where(u => u.Stage == "embedding").SumAsync(u => u.Calls, Ct)));
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public async Task Unclear_similarity_is_decided_by_triage(bool joins, int expectedClusters)
+    {
+        World.JoinsCandidates = joins;
+        World.Publish("ct24", "Povodně", 0, at: World.Now.AddHours(-2));
+        World.Publish("novinky", "Evakuace", 0.75, at: World.Now.AddHours(-1));
+        World.Publish("irozhlas", "Evakuace podruhé", 0.76);
+
+        await _app.Pipeline.CollectAsync(Ct);
+
+        var clusters = await ClustersAsync();
+        Assert.Equal(expectedClusters, clusters.Count);
+        Assert.Equal(3, clusters.Sum(c => c.ArticleCount));
+    }
+
+    [Fact]
+    public async Task Roundup_belongs_to_no_event()
+    {
+        World.Publish("ct24", "Povodně", 0, at: World.Now.AddHours(-2));
+        World.Publish("denikn", "Ranní přehled", 0.1, type: "roundup");
+
+        await _app.Pipeline.CollectAsync(Ct);
+
+        Assert.Equal(1, Assert.Single(await ClustersAsync()).ArticleCount);
+    }
+
+    [Fact]
+    public async Task Articles_survive_an_outage_of_the_model()
+    {
+        World.Publish("ct24", "Povodně", 0);
+        World.Publish("novinky", "Volby", 1.5);
+        World.IsLlmDown = true;
+        for (var i = 0; i < 5; i++) await _app.Pipeline.CollectAsync(Ct);
+        World.IsLlmDown = false;
+        await _app.Pipeline.CollectAsync(Ct);
+
+        Assert.All(await ClustersAsync(), c => Assert.NotNull(c.Significance));
+        Assert.Equal(2, World.Triages.Count);
+    }
+
+    [Fact]
+    public async Task Single_new_article_survives_an_outage_of_the_model()
+    {
+        World.Publish("ct24", "Povodně", 0);
+        World.IsLlmDown = true;
+        for (var i = 0; i < 5; i++) await _app.Pipeline.CollectAsync(Ct);
+        World.IsLlmDown = false;
+        await _app.Pipeline.CollectAsync(Ct);
+
+        Assert.NotNull(Assert.Single(await ClustersAsync()).Significance);
+    }
+
+    [Fact]
+    public async Task Article_refused_while_others_pass_gets_another_chance_later()
+    {
+        World.Publish("ct24", "Povodně", 0);
+        World.Publish("novinky", "Volby", 1.5);
+        World.FailsFor = "Volby";
+        await _app.Pipeline.CollectAsync(Ct);
+        World.FailsFor = null;
+        await _app.Pipeline.CollectAsync(Ct);
+
+        Assert.All(await ClustersAsync(), c => Assert.NotNull(c.Significance));
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task Review_outage_costs_nothing_unless_it_may_have_been_billed(bool isFree, bool isReviewedLater)
+    {
+        World.Publish("ct24", "Povodně", 0, 8);
+        await _app.Pipeline.CollectAsync(Ct);
+        World.IsLlmDown = true;
+        World.IsFailureFree = isFree;
+        for (var i = 0; i < 4; i++) await _app.Pipeline.ReviewAsync(Ct);
+        World.IsLlmDown = false;
+        await _app.Pipeline.ReviewAsync(Ct);
+
+        Assert.Equal(isReviewedLater ? 1 : 0, World.Reviews.Count);
+    }
+
+    [Fact]
+    public async Task Event_from_a_digest_that_never_went_out_is_in_the_next_one()
+    {
+        World.Publish("ct24", "Povodně", 0, 8, at: World.Now.AddHours(1).AddMinutes(30));
+        World.Now = World.Now.AddHours(2);
+        await _app.Pipeline.CollectAsync(Ct);
+        await AddProfileAsync();
+        World.IsEmailDown = true;
+        await _app.Pipeline.DigestAsync(Ct);
+        World.IsEmailDown = false;
+        World.Now = World.Now.AddHours(23).AddMinutes(20);
+        await _app.Pipeline.DigestAsync(Ct);
+
+        Assert.Contains("Povodně", Assert.Single(World.Emails).Content.Text);
+    }
+
+    [Fact]
+    public async Task Event_split_in_two_is_merged_and_digest_remembers_it()
+    {
+        World.Publish("ct24", "Povodně", 0, 8);
+        World.Publish("novinky", "Volby", 1.5, 8);
+        await _app.Pipeline.CollectAsync(Ct);
+        await AddProfileAsync();
+        World.Now = World.Now.AddHours(2);
+        await _app.Pipeline.DigestAsync(Ct);
+        var (first, second) = ((await ClustersAsync())[0].Id, (await ClustersAsync())[1].Id);
+        // Move the second event next to the first one, as if its articles had turned out to be about the same thing.
+        await _app.QueryAsync(async db =>
+        {
+            var vector = (await db.Clusters.AsNoTracking().SingleAsync(c => c.Id == first, Ct)).Centroid;
+            await db.Articles.ExecuteUpdateAsync(s => s.SetProperty(a => a.Embedding, vector), Ct);
+            return await db.Clusters.ExecuteUpdateAsync(s => s.SetProperty(c => c.Centroid, vector).SetProperty(c => c.UpdatedAt, World.Now.ToUniversalTime()), Ct);
+        });
+
+        await _app.Pipeline.CollectAsync(Ct);
+
+        var merged = Assert.Single(await ClustersAsync());
+        Assert.Equal((first, 2, 2), (merged.Id, merged.ArticleCount, merged.SourceCount));
+        var digest = await _app.QueryAsync(db => db.Digests.SingleAsync(Ct));
+        Assert.DoesNotContain(second, digest.ClusterIds);
+    }
+
+    [Fact]
+    public async Task Review_stays_within_the_daily_limit_and_starts_with_the_most_important()
+    {
+        string[] feeds = ["ct24", "novinky", "irozhlas", "denikn", "e15"];
+        for (var i = 0; i < feeds.Length; i++) World.Publish(feeds[i], $"Událost {i}", i * 1.2, 6.5 + i * 0.5);
+        await _app.Pipeline.CollectAsync(Ct);
+
+        await _app.Pipeline.ReviewAsync(Ct);
+        await _app.Pipeline.ReviewAsync(Ct);
+
+        Assert.Equal(3, World.Reviews.Count);
+        Assert.Contains("Událost 4", World.Reviews[0].User);
+        Assert.Contains("Plný text", World.Reviews[0].User);
+        var reviewed = (await ClustersAsync()).Where(c => c.Verdict == Verdict.Confirmed).ToList();
+        Assert.Equal(3, reviewed.Count);
+        Assert.All(reviewed, c => Assert.Equal("Ověřený titulek", c.NeutralTitle));
+    }
+
+    [Fact]
+    public async Task Developing_event_is_reviewed_again_after_six_hours()
+    {
+        World.Verdict = "developing";
+        World.Publish("ct24", "Povodně", 0, 8);
+        await _app.Pipeline.CollectAsync(Ct);
+        await _app.Pipeline.ReviewAsync(Ct);
+        await _app.Pipeline.ReviewAsync(Ct);
+        Assert.Single(World.Reviews);
+
+        World.Now = World.Now.AddHours(6);
+        await _app.Pipeline.ReviewAsync(Ct);
+
+        Assert.Equal(2, World.Reviews.Count);
+    }
+
+    [Fact]
+    public async Task Digest_goes_out_once_a_day_at_the_chosen_hour_and_never_repeats_an_event()
+    {
+        World.Publish("ct24", "Povodně", 0, 8);
+        World.Publish("novinky", "Drobnost", 1.5, 2);
+        await _app.Pipeline.CollectAsync(Ct);
+        await AddProfileAsync();
+
+        // 5:30 UTC is 6:30 in Prague, half an hour too early.
+        World.Now = World.Now.AddMinutes(30);
+        await _app.Pipeline.DigestAsync(Ct);
+        Assert.Empty(World.Emails);
+
+        World.Now = World.Now.AddMinutes(30);
+        await _app.Pipeline.DigestAsync(Ct);
+        await _app.Pipeline.DigestAsync(Ct);
+        var (to, content) = Assert.Single(World.Emails);
+        Assert.Equal("ctenar@example.com", to);
+        Assert.Equal("Přehled 4. ledna", content.Subject);
+        Assert.Contains("Věcně: Povodně", content.Text);
+        Assert.DoesNotContain("Drobnost", content.Text);
+
+        World.Now = World.Now.AddHours(23).AddMinutes(20);
+        World.Publish("ct24", "Volby", 1.5, 8);
+        await _app.Pipeline.CollectAsync(Ct);
+        World.Now = World.Now.AddMinutes(40);
+        await _app.Pipeline.DigestAsync(Ct);
+        Assert.Equal(2, World.Emails.Count);
+        Assert.Contains("Volby", World.Emails[1].Content.Text);
+        Assert.DoesNotContain("Povodně", World.Emails[1].Content.Text);
+    }
+
+    [Fact]
+    public async Task Unsent_digest_is_sent_when_email_works_again()
+    {
+        World.Publish("ct24", "Povodně", 0, 8);
+        await _app.Pipeline.CollectAsync(Ct);
+        await AddProfileAsync();
+        World.Now = World.Now.AddHours(2);
+        World.IsEmailDown = true;
+        await _app.Pipeline.DigestAsync(Ct);
+        World.IsEmailDown = false;
+        await _app.Pipeline.DigestAsync(Ct);
+
+        Assert.Single(World.Emails);
+    }
+
+    [Fact]
+    public async Task Retention_removes_old_events_but_keeps_running_ones_whole()
+    {
+        World.Publish("ct24", "Stará", 1.5, at: World.Now.AddHours(-1));
+        World.Publish("ct24", "Běžící", 0, at: World.Now.AddHours(-1));
+        await _app.Pipeline.CollectAsync(Ct);
+        await _app.QueryAsync(db => db.Clusters.Where(c => c.Articles.Any(a => a.Title == "Běžící"))
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.LastArticleAt, World.Now.AddDays(20)), Ct));
+
+        World.Now = World.Now.AddDays(31);
+        await _app.Pipeline.RetentionAsync(Ct);
+
+        Assert.Equal("Běžící", Assert.Single(Assert.Single(await ClustersAsync()).Articles).Title);
+        Assert.Equal(1, await _app.QueryAsync(db => db.ArticleScores.CountAsync(Ct)));
+    }
+}

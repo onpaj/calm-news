@@ -1,0 +1,78 @@
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { afterEach, expect, test, vi } from 'vitest'
+import { App } from './App'
+import type { EventDetail, Profile } from './api'
+
+const event: EventDetail = {
+  id: 7, title: 'Vláda schválila rozpočet', summary: 'Shrnutí.', category: 'economy', significance: 7, sourceCount: 3, articleCount: 4,
+  verdict: 'disputed', lastArticleAt: '2027-01-04T05:00:00Z',
+  review: {
+    claims: [{ text: 'Schodek klesne.', status: 'reported', sources: ['https://www.urad.cz/tz', 'javascript:alert(1)'] }],
+    context: 'Kontext', unknowns: '', primarySourceUrl: null, hypeScore: 2, confidence: 'high', sources: [], createdAt: '2027-01-04T05:10:00Z',
+  },
+  articles: [{ title: 'ŠOK v rozpočtu!', url: 'https://a.cz/1', source: 'A', publishedAt: '2027-01-04T05:00:00Z' }],
+}
+const profile: Profile = {
+  name: '', digestEmail: null, digestHour: 7, accessKey: 'klic',
+  thresholds: { minSignificance: 5, maxSensationalism: 7, maxNegativity: 10, categories: {} },
+}
+
+function open(path: string, routes: Record<string, [number, unknown]>) {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const [status, body] = routes[`${init?.method ?? 'GET'} ${url}`] ?? [404, null]
+    return new Response(status === 204 ? null : JSON.stringify(body), { status })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
+  return fetchMock
+}
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+test('overview lists events with verdict and ends', async () => {
+  open('/', { 'GET /api/events': [200, [event]] })
+  expect(await screen.findByRole('link', { name: event.title })).toBeTruthy()
+  expect(screen.getByText('Sporné')).toBeTruthy()
+  expect(screen.getByText(/3 zdroje · Ekonomika/)).toBeTruthy()
+  expect(screen.getByText(/To je vše podstatné/)).toBeTruthy()
+})
+
+test('visitor without access learns what to do', async () => {
+  open('/', { 'GET /api/events': [401, null] })
+  expect(await screen.findByText('Přehled je jen na pozvánku')).toBeTruthy()
+})
+
+test('detail shows claims and original titles but no unsafe links', async () => {
+  open('/udalost/7', { 'GET /api/events/7': [200, event] })
+  expect(await screen.findByText('ŠOK v rozpočtu!')).toBeTruthy()
+  expect(screen.getByText('Uvádí zdroj')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'urad.cz' })).toBeTruthy()
+  expect(screen.getAllByRole('link').every((a) => !a.getAttribute('href')?.startsWith('javascript'))).toBe(true)
+})
+
+test('settings save the changed category and show server validation', async () => {
+  const fetchMock = open('/nastaveni', { 'GET /api/profile': [200, profile], 'PUT /api/profile': [400, 'E-mail nemá správný tvar.'] })
+  await userEvent.selectOptions(await screen.findByLabelText('Sport'), 'Skrýt')
+  await userEvent.click(screen.getByRole('button', { name: 'Uložit nastavení' }))
+  expect(await screen.findByText('E-mail nemá správný tvar.')).toBeTruthy()
+  const sent = JSON.parse(fetchMock.mock.calls.at(-1)![1]!.body as string) as Profile
+  expect(sent.thresholds.categories).toEqual({ sport: 0 })
+})
+
+test('invitation is used only after a click', async () => {
+  const fetchMock = open('/pozvanka/abc', { 'POST /api/invites/abc/accept': [200, profile], 'GET /api/events': [200, []] })
+  expect(fetchMock).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: 'Otevřít přehled' }))
+  expect(await screen.findByText(/nestalo nic/)).toBeTruthy()
+})
+
+test('invalid invitation says so', async () => {
+  open('/pozvanka/stara', {})
+  await userEvent.click(screen.getByRole('button', { name: 'Otevřít přehled' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('neplatí')
+})

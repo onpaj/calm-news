@@ -1,0 +1,59 @@
+using System.Linq.Expressions;
+using CalmNews.Core.Profiles;
+using CalmNews.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace CalmNews.Infrastructure.Pipeline;
+
+public record EventFilter(DateTimeOffset From, DateTimeOffset To, Thresholds Thresholds, string? Category = null, string? Text = null);
+
+/// <summary>Events as readers see them. The web, the e-mail, RSS and MCP all ask here, so they agree with each other.</summary>
+public class EventQuery(CalmDbContext db)
+{
+    public const int MaxDigestEvents = 10;
+
+    public async Task<IReadOnlyList<Cluster>> FindAsync(EventFilter filter, int limit, CancellationToken ct)
+    {
+        var (from, to) = (filter.From.ToUniversalTime(), filter.To.ToUniversalTime());
+        var query = db.Clusters.AsNoTracking()
+            .Where(c => c.Significance != null && c.LastArticleAt >= from && c.LastArticleAt <= to);
+        if (!string.IsNullOrWhiteSpace(filter.Text))
+        {
+            var pattern = $"%{Escape(filter.Text.Trim())}%";
+            query = query.Where(c => EF.Functions.ILike(c.NeutralTitle, pattern, "\\") || EF.Functions.ILike(c.Summary, pattern, "\\")
+                || c.Articles.Any(a => db.ArticleKeywords.Any(k => k.ArticleId == a.Id && EF.Functions.ILike(k.Keyword, pattern, "\\"))));
+        }
+
+        // Thresholds depend on the main category of each event, which is simpler to judge here than in SQL.
+        var events = await query.OrderByDescending(c => c.Significance).ThenByDescending(c => c.LastArticleAt).Select(Listed).ToListAsync(ct);
+        return [.. events
+            .Where(c => filter.Thresholds.Accepts(new EventFacts(c.Significance!.Value, c.Sensationalism, c.Negativity, c.Categories)))
+            .Where(c => filter.Category is null || MainCategory(c) == filter.Category)
+            .Take(limit)];
+    }
+
+    /// <summary>What a list shows. Without the centroid, which is most of the row and would be read for every event of the period.</summary>
+    private static readonly Expression<Func<Cluster, Cluster>> Listed = c => new Cluster
+    {
+        Id = c.Id,
+        LastArticleAt = c.LastArticleAt,
+        ArticleCount = c.ArticleCount,
+        SourceCount = c.SourceCount,
+        Significance = c.Significance,
+        Sensationalism = c.Sensationalism,
+        Negativity = c.Negativity,
+        Categories = c.Categories,
+        NeutralTitle = c.NeutralTitle,
+        Summary = c.Summary,
+        ReviewedAt = c.ReviewedAt,
+        Verdict = c.Verdict,
+    };
+
+    public static string MainCategory(Cluster cluster) =>
+        cluster.Categories.Count == 0 ? "" : cluster.Categories.MaxBy(c => c.Value).Key;
+
+    public async Task<IReadOnlyList<Cluster>> ByIdsAsync(IReadOnlyCollection<long> ids, CancellationToken ct) =>
+        [.. (await db.Clusters.AsNoTracking().Where(c => ids.Contains(c.Id)).ToListAsync(ct)).OrderByDescending(c => c.Significance)];
+
+    private static string Escape(string text) => text.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+}

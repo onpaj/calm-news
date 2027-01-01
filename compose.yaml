@@ -1,0 +1,20 @@
+# Local run: docker compose up --build, then http://localhost:5080
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment: { POSTGRES_PASSWORD: local, POSTGRES_DB: calmnews }
+    healthcheck: { test: [CMD-SHELL, pg_isready -U postgres -d calmnews], interval: 2s, retries: 30 }
+  app:
+    build: .
+    image: calm-news:local
+    depends_on: { db: { condition: service_healthy } }
+    ports: ["127.0.0.1:5080:8080"]
+    environment:
+      ConnectionStrings__Default: Host=db;Database=calmnews;Username=postgres;Password=local;Maximum Pool Size=10
+      Anthropic__ApiKey: ${ANTHROPIC_API_KEY:-}
+      OpenAI__ApiKey: ${OPENAI_API_KEY:-}
+      Admin__Key: ${ADMIN_KEY:-e2e}
+      BaseUrl: http://localhost:5080
+      # Without keys the scheduled jobs would only fail, so they have to be switched on.
+      Jobs__Enabled: ${JOBS_ENABLED:-false}
+      Pipeline__MaxReviewsPerDay: ${MAX_REVIEWS:-2}

@@ -1,0 +1,92 @@
+export type Verdict = 'confirmed' | 'single_source' | 'developing' | 'disputed' | 'misleading' | 'likely_false'
+export type ClaimStatus = 'confirmed' | 'reported' | 'disputed' | 'speculation'
+
+export interface EventSummary {
+  id: number
+  title: string
+  summary: string
+  category: string
+  significance: number
+  sourceCount: number
+  articleCount: number
+  verdict: Verdict | null
+  lastArticleAt: string
+}
+
+export interface Claim {
+  text: string
+  status: ClaimStatus
+  sources: string[]
+}
+
+export interface EventDetail extends EventSummary {
+  review: {
+    claims: Claim[]
+    context: string
+    unknowns: string
+    primarySourceUrl: string | null
+    hypeScore: number
+    confidence: 'low' | 'medium' | 'high'
+    sources: string[]
+    createdAt: string
+  } | null
+  articles: { title: string; url: string; source: string; publishedAt: string }[]
+}
+
+export interface Thresholds {
+  minSignificance: number
+  maxSensationalism: number
+  maxNegativity: number
+  categories: Record<string, number>
+}
+
+export interface Profile {
+  name: string
+  thresholds: Thresholds
+  digestEmail: string | null
+  digestHour: number
+  accessKey: string
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(path, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError(0, 'Nejde se spojit se serverem. Zkontroluj připojení a zkus to znovu.')
+  }
+
+  if (!response.ok) {
+    // Only validation messages are written for people.
+    const message = response.status === 400 ? ((await response.json().catch(() => null)) as unknown) : null
+    throw new ApiError(response.status, typeof message === 'string' ? message : 'Server teď neodpovídá správně. Zkus to za chvíli znovu.')
+  }
+
+  return (response.status === 204 ? undefined : await response.json()) as T
+}
+
+export const api = {
+  events: (filter: { q: string; category: string }) => {
+    const query = new URLSearchParams(Object.entries(filter).filter(([, value]) => value !== ''))
+    return request<EventSummary[]>(`/api/events${query.size > 0 ? `?${query}` : ''}`)
+  },
+  event: (id: string) => request<EventDetail>(`/api/events/${encodeURIComponent(id)}`),
+  profile: () => request<Profile>('/api/profile'),
+  saveProfile: (profile: Profile) => request<Profile>('/api/profile', 'PUT', profile),
+  deleteProfile: () => request<void>('/api/profile', 'DELETE'),
+  acceptInvite: (token: string) => request<Profile>(`/api/invites/${encodeURIComponent(token)}/accept`, 'POST'),
+  openProfile: (key: string) => request<Profile>(`/api/profile/open/${encodeURIComponent(key)}`, 'POST'),
+}
