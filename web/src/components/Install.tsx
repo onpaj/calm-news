@@ -39,7 +39,7 @@ function Dialog({ state, onClose }: { state: Exclude<InstallState, 'unavailable'
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="m-auto w-[calc(100%-2.5rem)] max-w-sm bg-mist p-6 text-ink backdrop:bg-ink/40"
+      className="m-auto w-[calc(100%-2.5rem)] max-w-sm bg-mist p-6 text-ink backdrop:bg-black/40"
     >
       <h2 id={titleId} className="font-serif text-2xl leading-snug">
         Měj přehled po ruce
