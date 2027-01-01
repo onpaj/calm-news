@@ -48,7 +48,8 @@ outside the deployment show `calm-news local`.
 because a merge that releases nothing keeps the number.
 
 **Commit check.** CI fails a pull request containing a commit that is not conventional: such a commit
-would silently release nothing. Merge commits are exempt.
+would silently release nothing. Merge commits are exempt, and so are reverts with the message written by
+git, which release a patch.
 
 ## Calls made while writing
 

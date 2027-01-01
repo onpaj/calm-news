@@ -23,7 +23,7 @@ Out of scope for the first version: native mobile apps, comments, original edito
 | R2 | The unit of display is the **event** (a cluster of articles), not the article. | Deduplication is then a property of the data model, not an extra filter. The number of sources of an event is a free signal of significance. |
 | R3 | Triage stores **scores**; thresholds are applied only when reading. | Every reader can have different thresholds, and tuning them costs no LLM call. |
 | R4 | Review does not return a "percentage of truth" but a verification label and a breakdown into claims. | A model cannot recognise the truth of breaking news. It can compare sources, find the primary source and mark claims from a single source. |
-| R5 | The full text of an article is downloaded only for review and is never displayed. | Less load on publishers' sites and less copyright risk. The UI shows our own summary and links to the sources. |
+| R5 | The full text of an article is downloaded only for review and is never displayed. | Less load on publishers' sites and less copyright risk. The UI shows our own summary and links to the sources. Photos are the exception: they are shown from the publisher's own address with a credit, to invited readers only, and belong to the legal consultation required before a public launch. |
 | R6 | .NET 10, PostgreSQL with pgvector, a React PWA, one Docker image. | The same style as Heblo, only on the current LTS (.NET 8 has been out of support since November 2026). |
 | R7 | The database runs on its own small PostgreSQL server (B1ms). Changed on 2027-01-01; it was originally meant to be on Heblo's server. | Heblo's server is at its limit: memory up to 96%, 36 of 50 connections. Another application would endanger Heblo. |
 | R8 | Models are configuration, not a constant in the code. The model and the prompt version are stored with every score. | Prices and quality will be tuned (see chapter 9), and old scores must be distinguishable from new ones. |
@@ -68,8 +68,8 @@ Tables in PostgreSQL, migrations through EF Core. Vectors have 512 dimensions (s
 
 | Table | Key columns | Note |
 |---|---|---|
-| `sources` | `id`, `name`, `feed_url`, `language`, `enabled`, `etag`, `last_modified`, `last_fetched_at`, `last_error`, `weight` | `weight` is the credibility of the source, 0–1, set by hand. |
-| `articles` | `id`, `source_id`, `url_canonical` (unique), `guid`, `title`, `perex`, `published_at`, `fetched_at`, `content_hash`, `embedding vector(512)`, `cluster_id`, `status`, `attempts` | `perex` is the lead of the article. The full text is not stored. |
+| `sources` | `id`, `name`, `feed_url`, `language`, `enabled`, `etag`, `last_modified`, `last_fetched_at`, `last_error`, `weight`, `has_tiny_images` | `weight` is the credibility of the source, 0–1, set by hand. |
+| `articles` | `id`, `source_id`, `url_canonical` (unique), `guid`, `title`, `perex`, `image_url`, `published_at`, `fetched_at`, `content_hash`, `embedding vector(512)`, `cluster_id`, `status`, `attempts` | `perex` is the lead of the article. The full text is not stored. |
 | `article_scores` | `article_id`, `categories jsonb`, `significance`, `sensationalism`, `negativity`, `content_type`, `geo_scope`, `neutral_title`, `one_line_summary`, `model`, `prompt_version`, `scored_at` | 1:1 with the article. A separate table, in case articles are rescored with a new prompt version. |
 | `keywords` + `article_keywords` | `keyword` (lemma, lower case), `kind` (`topic`, `person`, `org`, `place`) | For filtering and for queries through MCP. |
 | `clusters` | `id`, `first_seen_at`, `last_article_at`, `article_count`, `source_count`, `significance`, `sensationalism`, `negativity`, `categories jsonb`, `neutral_title`, `review_status`, `review_count`, `centroid vector(512)` | Aggregates are recalculated whenever an article is added. |
@@ -122,7 +122,7 @@ The output is structured JSON (`output_config.format`):
 
 | Field | Type | Meaning |
 |---|---|---|
-| `categories` | object, values 0–1 | `domestic_politics`, `world_politics`, `war_security`, `economy`, `business`, `crime_accidents`, `justice`, `health`, `science`, `tech`, `society`, `culture`, `sport`, `celebrity_lifestyle`, `weather_disasters`, `local` |
+| `categories` | object, values 0–1 | `domestic_politics`, `world_politics`, `war_security`, `economy`, `business`, `crime_accidents`, `justice`, `health`, `science`, `tech`, `society`, `culture`, `sport`, `celebrity_lifestyle`, `weather_disasters`, `local`. `domestic_politics` means Czech politics only; the internal politics of any other country is `world_politics`. |
 | `significance` | 0–10 | By a rubric: how many people it concerns, for how long, how reversible it is, whether it is new information. |
 | `sensationalism` | 0–10 | The difference between what the headline promises and what the lead says. Emotive words, question marks, "shock", vague pronouns. |
 | `negativity` | 0–10 | The degree of negative content regardless of significance. |

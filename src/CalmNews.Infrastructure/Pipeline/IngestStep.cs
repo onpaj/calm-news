@@ -48,9 +48,9 @@ public class IngestStep(
         string[] categories = [.. article.RssCategories];
         return db.Database.ExecuteSqlAsync($"""
             INSERT INTO articles (source_id, url_canonical, title, perex, rss_categories, published_at, fetched_at,
-                                  content_hash, candidate_cluster_ids, status, attempts)
+                                  image_url, content_hash, candidate_cluster_ids, status, attempts)
             VALUES ({source.Id}, {article.Url}, {article.Title}, {article.Perex}, {categories}, {published}, {now},
-                    {hash}, {Array.Empty<long>()}, {nameof(ArticleStatus.New)}, 0)
+                    {article.ImageUrl}, {hash}, {Array.Empty<long>()}, {nameof(ArticleStatus.New)}, 0)
             ON CONFLICT DO NOTHING
             """, ct);
     }

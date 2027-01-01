@@ -46,7 +46,8 @@ public static partial class FeedParser
             .Select(e => PlainText((string?)e.Attribute("term") ?? e.Value))
             .Where(category => category.Length > 0)
             .Distinct()];
-        return new Article(url, source, Cut(title, MaxTitleLength), Cut(PlainText(Value(item, "description", "summary")), MaxPerexLength), published.Value, categories);
+        return new Article(url, source, Cut(title, MaxTitleLength), Cut(PlainText(Value(item, "description", "summary")), MaxPerexLength), published.Value, categories,
+            FeedImage.Find(item, MaxUrlLength));
     }
 
     private static string Cut(string text, int length)
