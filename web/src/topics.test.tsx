@@ -141,7 +141,7 @@ test('the digest help says what comes first inside a category', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Vysvětlení: Denní přehled e-mailem' }))
   expect(
     screen.getByText(
-      /Uvnitř kategorie jsou první události s významností od 6,5\. Pořadí dál určuje významnost a tvoje volby „Více takových“ a „Méně takových“\./,
+      /Uvnitř kategorie jsou první události s významností od 6,5, od nejvýznamnější\. Pořadí ostatních určuje významnost a tvoje volby „Více takových“ a „Méně takových“\./,
     ),
   ).toBeTruthy()
 })

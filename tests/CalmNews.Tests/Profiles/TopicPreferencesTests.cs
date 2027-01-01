@@ -60,9 +60,20 @@ public class TopicPreferencesTests
         Assert.True(TopicPreferences.Rank(5.8, 2) > TopicPreferences.Rank(6, 0));      // 6.38 > 6
         Assert.True(TopicPreferences.Rank(6.6, 0) > TopicPreferences.Rank(6.4, 6));    // a minor 8.32 stays behind
         Assert.Equal(7, TopicPreferences.Rank(7, -6), 6);                              // not lowered
-        Assert.True(TopicPreferences.Rank(6.6, 6) > TopicPreferences.Rank(7, 0));      // 8.58 > 7
         Assert.True(TopicPreferences.Rank(6.4, 6) > TopicPreferences.Rank(5, 6));      // minor events keep their order
         Assert.True(TopicPreferences.Rank(6.5, -6) > TopicPreferences.Rank(6.49, 6));  // even at the extremes
+    }
+
+    [Theory]
+    [InlineData(-6)]
+    [InlineData(0)]
+    [InlineData(6)]
+    public void Rank_orders_important_events_by_significance_alone(double level)
+    {
+        Assert.Equal(6.5, TopicPreferences.Rank(6.5, level), 6);
+        Assert.Equal(8, TopicPreferences.Rank(8, level), 6);
+        Assert.True(TopicPreferences.Rank(8, 0) > TopicPreferences.Rank(6.5, level));
+        Assert.True(TopicPreferences.Rank(7, 0) > TopicPreferences.Rank(6.6, level));
     }
 
     [Fact]

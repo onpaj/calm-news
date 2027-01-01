@@ -128,4 +128,23 @@ public sealed class TopicListTests(Postgres postgres) : IAsyncDisposable
 
         Assert.Equal(["Fotbal", "Přestup"], await TitlesAsync(client));   // 6.4 × 0.80 = 5.12
     }
+
+    [Fact]
+    public async Task Lifted_important_events_do_not_overtake_a_more_important_one()
+    {
+        _app.World.Publish("ct24", "Zlato", 0, 8, category: "sport", keywords: [("hokej", "topic")]);
+        string[] lifted = ["Liga", "Pohár", "Reprezentace"];
+        foreach (var (i, title) in lifted.Index())
+        {
+            _app.World.Publish("novinky", title, 1.5 * (i + 1), 6.5, category: "sport", keywords: [("fotbal", "topic")]);
+        }
+        await _app.Pipeline.CollectAsync(Ct);
+        var (client, key) = await ReaderAsync();
+        await LearnAsync(key, "fotbal", 6);   // 6.5 × 1.30 = 8.45
+
+        var titles = await TitlesAsync(client);
+
+        Assert.Equal(3, titles.Length);
+        Assert.Equal("Zlato", titles[0]);
+    }
 }

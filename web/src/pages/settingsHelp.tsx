@@ -61,7 +61,7 @@ export const LEARNED_HELP = (
 
 export const DIGEST_HELP = (
   <>
-    <p>Jednou denně ti přijdou nejvýš 3 události z každé kategorie, o kterých se psalo za posledních 24 hodin a které prošly nastavením nahoře. Kategorie jdou v pořadí, které máš nastavené. Uvnitř kategorie jsou první události s významností od 6,5. Pořadí dál určuje významnost a tvoje volby „Více takových“ a „Méně takových“.</p>
+    <p>Jednou denně ti přijdou nejvýš 3 události z každé kategorie, o kterých se psalo za posledních 24 hodin a které prošly nastavením nahoře. Kategorie jdou v pořadí, které máš nastavené. Uvnitř kategorie jsou první události s významností od 6,5, od nejvýznamnější. Pořadí ostatních určuje významnost a tvoje volby „Více takových“ a „Méně takových“.</p>
     <p>E-mail odejde po zvolené hodině pražského času. Co už ti jednou přišlo, znovu se neposílá, a když není co poslat, nepřijde nic.</p>
   </>
 )

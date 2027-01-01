@@ -183,7 +183,7 @@ Two technical matters the implementation takes into account:
 - **RSS output** `/feed.xml?profile=…` with the same content as the digest, for feed readers.
 - **MCP server** (phase 5): the tools `search_events`, `get_event`, `top_events` over the same database.
 
-Wherever the thresholds apply, significance × category weight is also multiplied by the topic factor, 1 + 0.05 × the event's topic level. That level is the reader's highest level above 0 plus their lowest level below 0 among the event's keywords of kind `topic`, `person` and `org`; levels go from −6 to +6 and a missing one counts as 0. An event of significance 6.5 or more ignores a factor below 1, and lists put these events first and order each group by significance × factor.
+Wherever the thresholds apply, significance × category weight is also multiplied by the topic factor, 1 + 0.05 × the event's topic level. That level is the reader's highest level above 0 plus their lowest level below 0 among the event's keywords of kind `topic`, `person` and `org`; levels go from −6 to +6 and a missing one counts as 0. An event of significance 6.5 or more ignores a factor below 1, and lists put these events first, ordered by significance alone; all others follow, ordered by significance × factor.
 
 ### 5.8 Retention
 
@@ -195,7 +195,7 @@ Size estimate: about 1,000–1,500 articles a day, so up to 45,000 rows in the 3
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/events?from&to&categories&minSignificance&maxSensationalism&q&includeRead` | A list of events; the thresholds from the profile can be overridden by parameters. Without a category and `q` it is ordered by category sections, at most 3 events each; otherwise it is one list. Inside a section or the list, events of significance 6.5 or more come first, and each group is ordered by significance × topic factor. The reader's topic levels change what is listed and its order. Events the reader marked as read are left out unless `includeRead` is true or there is a search text `q`; each item says `isRead` and carries `topics`, the keywords an action would move. |
+| GET | `/api/events?from&to&categories&minSignificance&maxSensationalism&q&includeRead` | A list of events; the thresholds from the profile can be overridden by parameters. Without a category and `q` it is ordered by category sections, at most 3 events each; otherwise it is one list. Inside a section or the list, events of significance 6.5 or more come first, ordered by significance alone, and all others follow, ordered by significance × topic factor. The reader's topic levels change what is listed and the order of events under 6.5. Events the reader marked as read are left out unless `includeRead` is true or there is a search text `q`; each item says `isRead` and carries `topics`, the keywords an action would move. |
 | GET | `/api/events/{id}` | Detail: review, claims, articles, sources. |
 | PUT | `/api/events/{id}/read` | Marks the event as read, with the label the reader saw. |
 | DELETE | `/api/events/{id}/read` | Takes the mark back. |

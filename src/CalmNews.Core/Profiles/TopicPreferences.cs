@@ -42,10 +42,7 @@ public static class TopicPreferences
         return significance >= Thresholds.ImportantFrom ? Math.Max(factor, 1) : factor;
     }
 
-    /// <summary>What lists are ordered by, highest first: significance × Factor, and important events ahead of all others.</summary>
-    public static double Rank(double significance, double level)
-    {
-        var rank = significance * Factor(level, significance);
-        return significance >= Thresholds.ImportantFrom ? rank : rank - MinorRankOffset;
-    }
+    /// <summary>What lists are ordered by, highest first: important events by significance alone, then all others by significance × Factor.</summary>
+    public static double Rank(double significance, double level) =>
+        significance >= Thresholds.ImportantFrom ? significance : significance * Factor(level, significance) - MinorRankOffset;
 }
