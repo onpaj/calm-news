@@ -13,6 +13,8 @@ public static class StructuredCall
     {
         var usage = LlmUsage.Zero;
         var error = "";
+        // A single paid attempt makes the whole outcome paid, so the paid ceiling is never under-counted.
+        var isLocal = true;
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
             LlmResponse response;
@@ -22,10 +24,13 @@ public static class StructuredCall
             }
             catch (LlmException e)
             {
-                return new LlmOutcome<T>(null, e.Message, usage + e.Usage, IsApiFailure: true, IsFree: e.IsFree && usage == LlmUsage.Zero);
+                return new LlmOutcome<T>(
+                    null, e.Message, usage + e.Usage, IsApiFailure: true,
+                    IsFree: e.IsFree && usage == LlmUsage.Zero, IsLocal: isLocal && e.IsLocal);
             }
 
             usage += response.Usage;
+            isLocal &= response.IsLocal;
             if (response.StopReason != CompleteStopReason)
             {
                 error = $"stop_reason = {response.StopReason}";
@@ -34,7 +39,7 @@ public static class StructuredCall
 
             try
             {
-                return new LlmOutcome<T>(parse(response), null, usage);
+                return new LlmOutcome<T>(parse(response), null, usage, IsLocal: isLocal);
             }
             catch (JsonException e)
             {
@@ -42,6 +47,6 @@ public static class StructuredCall
             }
         }
 
-        return new LlmOutcome<T>(null, error, usage);
+        return new LlmOutcome<T>(null, error, usage, IsLocal: isLocal);
     }
 }
