@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { api, type EventSummary } from '../api'
-import { InstallDialog } from '../components/Install'
+import { InstallDialog, InstallLine } from '../components/Install'
 import { Loading, Problem } from '../components/Layout'
 import { Moon, VerdictLabel } from '../components/Moon'
 import { CATEGORIES, longDate, sourceCount } from '../labels'
@@ -54,6 +54,7 @@ export function Overview() {
         </select>
       </form>
       {error ? <Problem error={error} /> : data ? <EventList events={data} isFiltered={isFiltered} /> : <Loading />}
+      {data && !isFiltered && <InstallLine />}
       {data && !isFiltered && <InstallDialog />}
     </>
   )

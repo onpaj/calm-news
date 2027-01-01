@@ -4,8 +4,8 @@ import { StrictMode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { App } from '../App'
-import type { EventSummary } from '../api'
-import { DIALOG_SHOWN_KEY, startInstall } from '../install'
+import type { EventSummary, Profile } from '../api'
+import { DIALOG_SHOWN_KEY, LINE_HIDDEN_KEY, startInstall } from '../install'
 import { ANDROID, IPHONE, MAC, fireInstallEvent, stubDialog, useDevice } from '../installTesting'
 
 const TITLE = 'Měj přehled po ruce'
@@ -16,6 +16,11 @@ const event: EventSummary = {
   verdict: 'disputed', lastArticleAt: '2027-01-04T05:00:00Z',
 }
 
+const profile: Profile = {
+  name: '', digestEmail: null, digestHour: 7, accessKey: 'klic',
+  thresholds: { minSignificance: 5, maxSensationalism: 7, maxNegativity: 10, categories: {}, categoryOrder: [] },
+}
+
 let stop = () => {}
 const start = (userAgent: string, maxTouchPoints = 5) => {
   stop()
@@ -24,11 +29,11 @@ const start = (userAgent: string, maxTouchPoints = 5) => {
 }
 
 // StrictMode as in main.tsx: effects run twice and the dialog must survive that.
-const open = (status = 200) => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([event]), { status })))
+const open = (status = 200, path = '/', events: EventSummary[] = [event]) => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url === '/api/profile' ? profile : events), { status })))
   return render(
     <StrictMode>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <App />
       </MemoryRouter>
     </StrictMode>,
@@ -39,6 +44,9 @@ const dialog = () => screen.queryByRole('dialog')
 const findDialog = () => screen.findByRole<HTMLDialogElement>('dialog', { name: TITLE })
 const findEventList = () => screen.findByRole('link', { name: event.title })
 const click = (name: string) => userEvent.click(screen.getByRole('button', { name }))
+const line = () => screen.queryByText('Přehled můžeš mít na ploše jako aplikaci.')
+const installButton = () => screen.queryByRole('button', { name: 'Přidat na plochu' })
+const findSettings = () => screen.findByRole('heading', { name: 'Nastavení' })
 
 beforeAll(stubDialog)
 
@@ -165,4 +173,102 @@ test('desktop shows no dialog', async () => {
   await findEventList()
 
   expect(dialog()).toBeNull()
+})
+
+test('line replaces the dialog from the next visit', async () => {
+  localStorage.setItem(DIALOG_SHOWN_KEY, '1')
+  start(IPHONE)
+  open()
+  await findEventList()
+  expect(line()).toBeTruthy()
+  expect(dialog()).toBeNull()
+  expect(screen.queryByText(INSTRUCTION)).toBeNull()
+
+  await click('Přidat na plochu')
+
+  expect(screen.getByRole('status').textContent).toBe(INSTRUCTION)
+})
+
+test('line on Android opens the system dialog and goes away', async () => {
+  localStorage.setItem(DIALOG_SHOWN_KEY, '1')
+  start(ANDROID)
+  const prompt = vi.fn(() => Promise.resolve())
+  open()
+  fireInstallEvent(prompt)
+  await findEventList()
+
+  await click('Přidat na plochu')
+
+  expect(prompt).toHaveBeenCalledTimes(1)
+  expect(line()).toBeNull()
+})
+
+test('line is offered under an empty overview too', async () => {
+  localStorage.setItem(DIALOG_SHOWN_KEY, '1')
+  start(IPHONE)
+  open(200, '/', [])
+  expect(await screen.findByText(/nestalo nic/)).toBeTruthy()
+
+  expect(line()).toBeTruthy()
+})
+
+test('hidden line stays hidden', async () => {
+  localStorage.setItem(DIALOG_SHOWN_KEY, '1')
+  start(IPHONE)
+  const visit = open()
+  await findEventList()
+
+  await click('Teď ne')
+
+  expect(line()).toBeNull()
+  visit.unmount()
+  start(IPHONE)
+  open()
+  await findEventList()
+  expect(line()).toBeNull()
+})
+
+test('line is not shown in filtered results', async () => {
+  localStorage.setItem(DIALOG_SHOWN_KEY, '1')
+  start(IPHONE)
+  open()
+  await findEventList()
+  expect(line()).toBeTruthy()
+
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Kategorie' }), 'Sport')
+  await findEventList()
+
+  expect(line()).toBeNull()
+})
+
+test('settings offer installing after everything was dismissed', async () => {
+  localStorage.setItem(DIALOG_SHOWN_KEY, '1')
+  localStorage.setItem(LINE_HIDDEN_KEY, '1')
+  start(IPHONE)
+  open(200, '/nastaveni')
+  await findSettings()
+
+  await click('Přidat na plochu')
+
+  expect(screen.getByText(INSTRUCTION).getAttribute('role')).toBe('status')
+})
+
+test('settings offer installing when storage is blocked', async () => {
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('blocked')
+  })
+  start(IPHONE)
+  open(200, '/nastaveni')
+  await findSettings()
+
+  expect(installButton()).toBeTruthy()
+})
+
+test('settings offer nothing in the installed app', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(display-mode: standalone)' }))
+  start(IPHONE)
+  open(200, '/nastaveni')
+  await findSettings()
+
+  expect(installButton()).toBeNull()
 })

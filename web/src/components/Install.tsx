@@ -1,9 +1,58 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { dialogOpened, requestInstall, useInstall, type InstallState } from '../install'
+import { dialogOpened, hideLine, requestInstall, useInstall, type InstallState } from '../install'
 
 const INSTRUCTION = 'V prohlížeči klepni na Sdílet a vyber Přidat na plochu.'
 
 const mainButtonClass = 'bg-ink px-6 py-3 text-mist hover:bg-deep'
+const quietButtonClass = 'py-3 text-slate underline-offset-4 hover:underline'
+
+/** The offer left at the end of the overview once the dialog has been seen. */
+export function InstallLine() {
+  const { state, offer } = useInstall()
+  if (offer !== 'line' || state === 'unavailable') return null
+  return (
+    <div className="mt-10 flex flex-wrap items-center justify-center gap-x-4 text-center">
+      <p className="mb-3 w-full">Přehled můžeš mít na ploše jako aplikaci.</p>
+      <InstallButton state={state} />
+      <button type="button" className={quietButtonClass} onClick={hideLine}>
+        Teď ne
+      </button>
+    </div>
+  )
+}
+
+/** Stays in settings whatever was dismissed before. */
+export function InstallSetting() {
+  const { state } = useInstall()
+  if (state === 'unavailable') return null
+  return (
+    <div className="my-4 flex flex-wrap items-center">
+      <InstallButton state={state} />
+    </div>
+  )
+}
+
+function InstallButton({ state }: { state: Exclude<InstallState, 'unavailable'> }) {
+  const [isExplained, setIsExplained] = useState(false)
+  return (
+    <>
+      <button
+        type="button"
+        className="border border-ink px-5 py-2 hover:bg-haze"
+        // Called straight from the click, the browser demands a user gesture.
+        onClick={() => (state === 'prompt' ? void requestInstall() : setIsExplained(true))}
+      >
+        Přidat na plochu
+      </button>
+      {/* Present before it is filled, so that screen readers announce the text. Last, on a row of its own. */}
+      {state === 'instructions' && (
+        <p role="status" className="order-last w-full leading-relaxed text-balance not-empty:mt-3">
+          {isExplained && INSTRUCTION}
+        </p>
+      )}
+    </>
+  )
+}
 
 export function InstallDialog() {
   const { state, offer } = useInstall()
@@ -52,7 +101,7 @@ function Dialog({ state, onClose }: { state: Exclude<InstallState, 'unavailable'
             <button type="button" className={mainButtonClass} onClick={install}>
               Přidat na plochu
             </button>
-            <button type="button" className="py-3 text-slate underline-offset-4 hover:underline" onClick={onClose}>
+            <button type="button" className={quietButtonClass} onClick={onClose}>
               Teď ne
             </button>
           </>

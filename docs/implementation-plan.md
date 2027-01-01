@@ -203,7 +203,7 @@ DTOs are classes, not records, because of the OpenAPI client generator.
 
 ## 7. Web / PWA
 
-React + Vite + Tailwind, an installable PWA with an offline cache of the last loaded digest.
+React + Vite + Tailwind, an installable PWA with an offline cache of the last loaded digest. On the first run on a phone a dialog offers installing; after it is dismissed, the offer stays at the end of the overview and in settings.
 
 Screens:
 
