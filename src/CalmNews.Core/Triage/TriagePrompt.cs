@@ -6,7 +6,7 @@ namespace CalmNews.Core.Triage;
 public static class TriagePrompt
 {
     /// <summary>Raise on every change of the prompt or schema, so old and new scores stay apart.</summary>
-    public const string Version = "t2";
+    public const string Version = "t3";
 
     public const string System = """
         Jsi zkušený editor zpravodajského přehledu, který nemá senzace. Dostaneš jeden článek (titulek, perex, zdroj, čas a případně kategorie z RSS) a ohodnotíš ho.
@@ -23,7 +23,7 @@ public static class TriagePrompt
 
         negativity (0–10): míra negativního obsahu (smrt, násilí, ztráta, konflikt) bez ohledu na význam a styl.
 
-        categories: pro každou kategorii číslo 0–1, jak moc do ní článek patří. Hlavní kategorie musí mít jednoznačně nejvyšší hodnotu. local znamená událost s dopadem jen na jednu obec nebo region.
+        categories: pro každou kategorii číslo 0–1, jak moc do ní článek patří. Hlavní kategorie musí mít jednoznačně nejvyšší hodnotu. domestic_politics je jen politika České republiky, včetně kroků české vlády v zahraničí. Vnitřní politika jiného státu, například USA nebo Slovenska, patří do world_politics a domestic_politics má 0, pokud se článek netýká i české politiky. local znamená událost s dopadem jen na jednu obec nebo region.
 
         content_type: news (zpráva o události), analysis, commentary (názor), interview, live (online přenos), advertorial (placený obsah), roundup (souhrn několika nesouvisejících událostí v jednom článku, například ranní přehled zpráv), other.
 

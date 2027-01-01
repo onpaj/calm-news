@@ -122,7 +122,7 @@ The output is structured JSON (`output_config.format`):
 
 | Field | Type | Meaning |
 |---|---|---|
-| `categories` | object, values 0–1 | `domestic_politics`, `world_politics`, `war_security`, `economy`, `business`, `crime_accidents`, `justice`, `health`, `science`, `tech`, `society`, `culture`, `sport`, `celebrity_lifestyle`, `weather_disasters`, `local` |
+| `categories` | object, values 0–1 | `domestic_politics`, `world_politics`, `war_security`, `economy`, `business`, `crime_accidents`, `justice`, `health`, `science`, `tech`, `society`, `culture`, `sport`, `celebrity_lifestyle`, `weather_disasters`, `local`. `domestic_politics` means Czech politics only; the internal politics of any other country is `world_politics`. |
 | `significance` | 0–10 | By a rubric: how many people it concerns, for how long, how reversible it is, whether it is new information. |
 | `sensationalism` | 0–10 | The difference between what the headline promises and what the lead says. Emotive words, question marks, "shock", vague pronouns. |
 | `negativity` | 0–10 | The degree of negative content regardless of significance. |
