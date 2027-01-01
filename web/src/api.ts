@@ -1,6 +1,12 @@
 export type Verdict = 'confirmed' | 'single_source' | 'developing' | 'disputed' | 'misleading' | 'likely_false'
 export type ClaimStatus = 'confirmed' | 'reported' | 'disputed' | 'speculation'
 
+export interface EventImage {
+  url: string
+  source: string
+  articleUrl: string
+}
+
 export interface EventSummary {
   id: number
   title: string
@@ -12,6 +18,8 @@ export interface EventSummary {
   verdict: Verdict | null
   lastArticleAt: string
   isRead: boolean
+  /** Missing in lists cached before photos were added. */
+  image?: EventImage | null
 }
 
 export interface Claim {
