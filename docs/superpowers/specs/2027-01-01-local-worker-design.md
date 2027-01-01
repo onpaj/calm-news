@@ -122,7 +122,7 @@ this. Alert wiring follows the existing events.
 Worker failures come in two kinds, and the result contract carries which one it is:
 
 - **The worker could not do the work** — request never claimed, worker unreachable, subscription
-  limit (`limit`). Says nothing about the input. With fallback: the call goes to the API. Without:
+  limit (`limit`), or the worker is shutting down (`stopped`). Says nothing about the input. With fallback: the call goes to the API. Without:
   free failure, not recorded as usage, not counted against the article/event; retried next run.
 - **The CLI ran on this input and did not produce a usable answer** — an answer that fails parsing
   or validation, a CLI error that is not a limit, more than twice the allowed searches, or a claimed
@@ -206,7 +206,7 @@ Hard requirements for the invocation:
 - A successful run maps to stop reason `end_turn`.
 - **Limit detection** does not rely on error text. The stream contains `rate_limit_event` messages
   with `rate_limit_info.status` (`"allowed"` in the trial run) and `resetsAt` (Unix seconds). A
-  failed run whose last such event has a status other than `allowed` maps to `limit`, and the
+  failed run whose last such event has a status not starting with `allowed` maps to `limit`, and the
   cool-down lasts until `resetsAt` when present (30 minutes otherwise). What the CLI prints at a
   real limit could not be produced on demand, so as a safety net three `error` results in a row
   from different inputs also start a 30-minute cool-down.
