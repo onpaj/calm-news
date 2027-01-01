@@ -13,18 +13,13 @@ public class ReviewStep(
     CalmDbContext db, LlmRouter router, IFullTextClient texts, UsageLog usage, TimeProvider time,
     IOptions<PipelineOptions> options, ILogger<ReviewStep> logger)
 {
-    // An event that keeps failing must not eat the budget of the others.
-    private const int MaxFailures = 3;
     private const double WarnShare = 0.8;
-
-    // An older event will not get into a digest any more.
-    private static readonly TimeSpan MaxAge = TimeSpan.FromHours(24);
     private readonly PipelineOptions _options = options.Value;
 
     public async Task RunAsync(CancellationToken ct)
     {
         var hasApiFailed = false;
-        foreach (var id in await DueAsync(ct))
+        foreach (var id in await DueReviews.FindAsync(db, time.GetUtcNow(), ct))
         {
             var lane = await router.OpenAsync(Stages.Review, wanted: 1, ct);
             if (lane.Client is null)
@@ -50,18 +45,6 @@ public class ReviewStep(
         {
             logger.LogWarning(PipelineEvents.BudgetNearlySpent, "Used {Spent} of {Limit} reviews today", spent, _options.MaxReviewsPerDay);
         }
-    }
-
-    private async Task<IReadOnlyList<long>> DueAsync(CancellationToken ct)
-    {
-        var now = time.GetUtcNow();
-        var since = now - MaxAge;
-        var events = await db.Clusters.AsNoTracking()
-            .Where(c => c.LastArticleAt >= since && c.Significance >= ReviewRules.MinSignificance && c.ReviewFailures < MaxFailures)
-            .OrderByDescending(c => c.Significance).ThenByDescending(c => c.SourceCount)
-            .ToListAsync(ct);
-        return [.. events.Where(c => ReviewRules.IsDue(new ReviewCandidate(
-            c.Significance!.Value, c.SourceCount, c.ReviewCount, c.Verdict, c.SourceCountAtReview, c.ReviewedAt), now)).Select(c => c.Id)];
     }
 
     private async Task<LlmOutcome<EventReview>> ReviewAsync(Reviewer reviewer, long clusterId, CancellationToken ct)

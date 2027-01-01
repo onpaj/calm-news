@@ -18,6 +18,7 @@ public sealed class WorkerApiTests(Postgres postgres) : IAsyncDisposable
 {
     private const string WorkerKey = "test-worker-key";
     private const string ClaimUrl = "/api/worker/claim?capacity=1";
+    private const string StatsUrl = "/api/worker/stats";
     private const string StopUrl = "/api/worker/stop";
     private const string HeartbeatUrl = "/api/worker/heartbeat";
     private const int MoreThanTheRateLimit = 150;
@@ -140,6 +141,46 @@ public sealed class WorkerApiTests(Postgres postgres) : IAsyncDisposable
         var response = await client.GetAsync("/api/admin/status", Ct);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("wrong")]
+    public async Task Statistics_refuse_a_missing_or_wrong_key(string? key)
+    {
+        var response = await Start(sentKey: key).GetAsync(StatsUrl, Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Statistics_show_usage_and_do_not_count_as_a_sign_of_life()
+    {
+        var client = Start();
+        var day = DateOnly.FromDateTime(_app.World.Now.UtcDateTime);
+        await _app.ChangeAsync(db => db.LlmUsage.AddRange(
+            new LlmUsageEntity { Day = day, Stage = Stages.Review, Model = "claude-opus-5-6", Calls = 2, InputTokens = 1_000_000, OutputTokens = 500_000, Searches = 100 },
+            new LlmUsageEntity { Day = day.AddDays(-1), Stage = Stages.Review, Model = "claude-opus-5-6", Calls = 9 },
+            new LlmUsageEntity { Day = day, Stage = Stages.LocalTriage, Model = "unknown", Calls = 5 }));
+        var source = await _app.QueryAsync(db => db.Sources.Select(s => s.Id).FirstAsync(Ct));
+        await _app.ChangeAsync(db =>
+        {
+            db.Articles.AddRange(new[] { ArticleStatus.New, ArticleStatus.Embedded, ArticleStatus.Clustered, ArticleStatus.Triaged }.Select(status =>
+                new ArticleEntity { SourceId = source, UrlCanonical = $"https://a.test/{status}", Title = "t", Perex = "p", ContentHash = $"{status}", Status = status }));
+            db.Clusters.AddRange(
+                new Cluster { Significance = 9, SourceCount = 1, LastArticleAt = _app.World.Now },
+                new Cluster { Significance = 9, SourceCount = 1, LastArticleAt = _app.World.Now.AddHours(-25) });
+        });
+
+        var stats = CoreJson.Parse<WorkerStats>(await client.GetStringAsync(StatsUrl, Ct));
+
+        Assert.Equal(new QueueStats(Unscored: 1, Preparing: 2, DueReviews: 1, Unclaimed: 0, Running: 0), stats.Queue);
+        Assert.Equal(
+            new StageStats(Stages.Review, 2, 3, new LlmUsage(1_000_000, 500_000, 100), 15m, IsLocal: false),
+            Assert.Single(stats.Today, s => s.Stage == Stages.Review));
+        Assert.Null(Assert.Single(stats.Today, s => s.Stage == Stages.LocalTriage).CostUsd);
+        Assert.False(stats.IsConnected);
+        Assert.Null(Hub.Status.LastSeenAt);
     }
 
     [Fact]

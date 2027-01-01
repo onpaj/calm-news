@@ -2,6 +2,7 @@ using System.Text.Json;
 using CalmNews.Core;
 using CalmNews.Core.Llm;
 using CalmNews.Infrastructure.Llm;
+using CalmNews.Infrastructure.Pipeline;
 
 namespace CalmNews.Api.Endpoints;
 
@@ -18,11 +19,16 @@ public static class WorkerEndpoints
     public static void MapWorker(this IEndpointRouteBuilder app)
     {
         var worker = app.MapGroup("/api/worker").AddEndpointFilter(Access.RequireWorker);
+        worker.MapGet("/stats", StatsAsync);
         worker.MapPost("/claim", ClaimAsync);
         worker.MapPost("/heartbeat", Heartbeat);
         worker.MapPost("/stop", Stop);
         worker.MapPost("/results/{id:guid}", PostResultAsync);
     }
+
+    /// <summary>Does not touch the hub: whoever watches is not the worker.</summary>
+    private static async Task<IResult> StatsAsync(WorkerStatsQuery stats, CancellationToken ct) =>
+        Results.Json(await stats.RunAsync(ct), CoreJson.Options);
 
     /// <summary>A long poll: answers as soon as there is work, and empty when there is none for a while.</summary>
     private static async Task<IResult> ClaimAsync(

@@ -7,13 +7,14 @@ namespace CalmNews.Worker;
 internal static class Program
 {
     private const string Cli = "claude";
+    private const string StatsOption = "--stats";
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    private static async Task<int> Main()
+    private static async Task<int> Main(string[] args)
     {
         try
         {
-            await RunAsync();
+            await RunAsync(IsStats(args));
             return 0;
         }
         catch (Exception e) when (e is WorkerSetupException or UnsafeCliException)
@@ -23,13 +24,26 @@ internal static class Program
         }
     }
 
-    private static async Task RunAsync()
+    private static bool IsStats(string[] args) => args switch
+    {
+        [] => false,
+        [StatsOption] => true,
+        _ => throw new WorkerSetupException($"The only option is {StatsOption}."),
+    };
+
+    private static async Task RunAsync(bool isStats)
     {
         var settings = WorkerSettings.From(Variables());
         using var stop = new CancellationTokenSource();
         using var interrupt = StopOn(PosixSignal.SIGINT, stop);
         using var termination = StopOn(PosixSignal.SIGTERM, stop);
         using var hangUp = StopOn(PosixSignal.SIGHUP, stop);
+
+        if (isStats)
+        {
+            await WatchAsync(settings, stop.Token);
+            return;
+        }
 
         // Empty, so that the CLI finds no files or settings of a project.
         var directory = Directory.CreateTempSubdirectory("calm-worker-");
@@ -51,6 +65,16 @@ internal static class Program
         {
             Delete(directory);
         }
+    }
+
+    /// <summary>Only reads from the server, so it can run next to a worker.</summary>
+    private static async Task WatchAsync(WorkerSettings settings, CancellationToken ct)
+    {
+        using var http = ServerClient.Connect(settings);
+        var monitor = new StatsMonitor(
+            new ServerClient(http).GetStatsAsync, settings.Server.Authority, Console.Out, isLive: !Console.IsOutputRedirected,
+            TimeProvider.System);
+        await monitor.RunAsync(ct);
     }
 
     private static Dictionary<string, string> Variables() =>

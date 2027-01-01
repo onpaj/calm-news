@@ -88,6 +88,16 @@ public class ServerClientTests
         await Assert.ThrowsAsync<HttpRequestException>(() => Client(new StubHttp((HttpStatusCode.OK, body))).ClaimAsync(1, Ct));
 
     [Fact]
+    public async Task Server_without_statistics_is_a_setup_error() =>
+        await Assert.ThrowsAsync<WorkerSetupException>(() => Client(new StubHttp((HttpStatusCode.NotFound, ""))).GetStatsAsync(Ct));
+
+    [Theory]
+    [InlineData("<html>Log in</html>")]
+    [InlineData("null")]
+    public async Task Statistics_answered_by_something_else_are_an_http_error(string body) =>
+        await Assert.ThrowsAsync<HttpRequestException>(() => Client(new StubHttp((HttpStatusCode.OK, body))).GetStatsAsync(Ct));
+
+    [Fact]
     public async Task Claim_answered_in_an_unknown_encoding_is_an_http_error()
     {
         var page = new ByteArrayContent("[]"u8.ToArray());
@@ -125,6 +135,7 @@ public class ServerClientTests
         () => Client(new StubHttp((status, ""))).ClaimAsync(1, Ct),
         () => Client(new StubHttp((status, ""))).HeartbeatAsync(Ct),
         () => Client(new StubHttp((status, ""))).StopAsync(Ct),
+        () => Client(new StubHttp((status, ""))).GetStatsAsync(Ct),
         () => Client(new StubHttp((status, ""))).SendResultAsync(Job.Id, Result, Ct),
     ];
 }

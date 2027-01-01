@@ -61,6 +61,27 @@ public sealed class ServerClient(HttpClient http) : IWorkerServer
         }
     }
 
+    /// <exception cref="WorkerSetupException">Also when the server is too old to have statistics.</exception>
+    public async Task<WorkerStats> GetStatsAsync(CancellationToken ct)
+    {
+        using var response = CheckKey(await http.GetAsync("/api/worker/stats", ct));
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            throw new WorkerSetupException("The server does not offer statistics yet. Update it to this version first.");
+        }
+
+        response.EnsureSuccessStatusCode();
+        try
+        {
+            return await response.Content.ReadFromJsonAsync<WorkerStats>(CoreJson.Options, ct)
+                ?? throw new JsonException("The answer is null.");
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
+        {
+            throw new HttpRequestException("The server sent something else than statistics.", e);
+        }
+    }
+
     public Task HeartbeatAsync(CancellationToken ct) => NotifyAsync("/api/worker/heartbeat", ct);
 
     public Task StopAsync(CancellationToken ct) => NotifyAsync("/api/worker/stop", ct);
@@ -87,9 +108,11 @@ public sealed class ServerClient(HttpClient http) : IWorkerServer
         response.EnsureSuccessStatusCode();
     }
 
-    private async Task<HttpResponseMessage> PostAsync(string path, HttpContent? content, CancellationToken ct)
+    private async Task<HttpResponseMessage> PostAsync(string path, HttpContent? content, CancellationToken ct) =>
+        CheckKey(await http.PostAsync(path, content, ct));
+
+    private static HttpResponseMessage CheckKey(HttpResponseMessage response)
     {
-        var response = await http.PostAsync(path, content, ct);
         if (response.StatusCode != HttpStatusCode.Unauthorized)
         {
             return response;

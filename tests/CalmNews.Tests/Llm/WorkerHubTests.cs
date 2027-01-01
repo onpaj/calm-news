@@ -52,6 +52,41 @@ public class WorkerHubTests
     }
 
     [Fact]
+    public async Task Load_counts_requests_and_the_answers_of_the_last_minute()
+    {
+        await Succeed("old");
+        _time.Advance(TimeSpan.FromSeconds(60));
+        _hub.Touch();
+        await Succeed("a");
+        await Fail("b");
+        _ = Execute("claimed");
+        await ClaimOne();
+        _ = Execute("unclaimed");
+
+        Assert.Equal(new WorkerLoad(1, 1, new WorkerActivity(2, 1, new LlmUsage(1, 2, 0))), _hub.Load);
+    }
+
+    [Fact]
+    public async Task Requests_given_back_by_a_stopping_worker_are_not_answers()
+    {
+        var call = Execute();
+        _hub.Complete((await ClaimOne()).Id, Failed(WorkerFailureKind.Stopped));
+        await Assert.ThrowsAsync<WorkerUnavailableException>(() => call);
+
+        Assert.Equal(0, _hub.Load.LastMinute.Done);
+    }
+
+    [Fact]
+    public async Task Worker_in_a_cool_down_is_connected_but_not_available()
+    {
+        var call = Execute();
+        _hub.Complete((await ClaimOne()).Id, Failed(WorkerFailureKind.Limit));
+        await Assert.ThrowsAsync<WorkerUnavailableException>(() => call);
+
+        Assert.True(_hub.Status is { IsConnected: true, IsAvailable: false });
+    }
+
+    [Fact]
     public async Task Disabled_hub_is_never_available()
     {
         var hub = new WorkerHub(_time, isEnabled: false);
@@ -69,7 +104,7 @@ public class WorkerHubTests
     {
         var hub = new WorkerHub(_time, isEnabled: true);
 
-        Assert.Equal(new WorkerStatus(true, false, null, null), hub.Status);
+        Assert.Equal(new WorkerStatus(true, false, false, null, null), hub.Status);
         await Assert.ThrowsAsync<WorkerUnavailableException>(() => hub.ExecuteAsync(Request(), Ct));
     }
 
@@ -79,7 +114,7 @@ public class WorkerHubTests
         var seenAt = _time.GetUtcNow();
 
         _time.Advance(TimeSpan.FromSeconds(90));
-        Assert.Equal(new WorkerStatus(true, true, seenAt, null), _hub.Status);
+        Assert.Equal(new WorkerStatus(true, true, true, seenAt, null), _hub.Status);
 
         _time.Advance(TimeSpan.FromSeconds(1));
         Assert.False(_hub.IsAvailable);
@@ -404,7 +439,7 @@ public class WorkerHubTests
 
         _hub.Complete(jobs[0].Id, Failed(WorkerFailureKind.Stopped));
 
-        Assert.Equal(new WorkerStatus(true, false, null, null), _hub.Status);
+        Assert.Equal(new WorkerStatus(true, false, false, null, null), _hub.Status);
         await Assert.ThrowsAsync<WorkerUnavailableException>(() => calls[0]);
         await Assert.ThrowsAsync<WorkerUnavailableException>(() => calls[2]);
 
@@ -528,7 +563,7 @@ public class WorkerHubTests
         await Assert.ThrowsAsync<WorkerUnavailableException>(() => claimed);
         await Assert.ThrowsAsync<WorkerUnavailableException>(() => unclaimed);
         Assert.False(_hub.Complete(job.Id, new WorkerResult(Answer)));
-        Assert.Equal(new WorkerStatus(true, false, null, null), _hub.Status);
+        Assert.Equal(new WorkerStatus(true, false, false, null, null), _hub.Status);
     }
 
     [Fact]

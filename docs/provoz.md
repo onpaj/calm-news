@@ -75,6 +75,14 @@ CALM_CONCURRENCY=4 \
 dotnet run --project src/CalmNews.Worker
 ```
 
+Živé statistiky ukazuje `--stats`, v dalším terminálu vedle běžícího workeru:
+
+```sh
+scripts/worker.sh local --stats     # bez „local“ pro Azure
+```
+
+Každé 2 sekundy obnoví počet požadavků a tokenů za poslední minutu, frontu a dnešní volání, tokeny a cenu proti dennímu stropu. Jen čte, takže worker neruší. U řádků `-local` je cena jen orientační: tolik by stálo API, ve skutečnosti je kryje předplatné.
+
 - `CALM_CONCURRENCY` je počet úkolů najednou, 1 až 16 (výchozí 4). Se zapnutým `Pipeline__ApiFallback` nedávej 1: články, které na volné místo čekají moc dlouho, jdou na placené API.
 - Ctrl+C worker zastaví, rozdělané úkoly přeruší.
 - Když předplatné narazí na limit, server worker do obnovení limitu nepoužívá (neví-li čas, 30 minut). Podle `Pipeline__ApiFallback` mezitím dělá práci přes API, nebo ji nechá čekat. Půlhodinovou pauzu dostane worker i po třech nepovedených úkolech za sebou.

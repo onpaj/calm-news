@@ -2,8 +2,14 @@ using CalmNews.Core.Llm;
 
 namespace CalmNews.Infrastructure.Llm;
 
+/// <param name="IsConnected">Heard from lately, even if it may not get work because of a cool-down.</param>
 /// <param name="CoolDownUntil">Set only while the cool-down lasts.</param>
-public record WorkerStatus(bool IsEnabled, bool IsAvailable, DateTimeOffset? LastSeenAt, DateTimeOffset? CoolDownUntil);
+public record WorkerStatus(
+    bool IsEnabled, bool IsConnected, bool IsAvailable, DateTimeOffset? LastSeenAt, DateTimeOffset? CoolDownUntil);
+
+/// <param name="Unclaimed">Requests the worker has not taken yet.</param>
+/// <param name="Running">Requests the worker is working on.</param>
+public record WorkerLoad(int Unclaimed, int Running, WorkerActivity LastMinute);
 
 /// <summary>The worker could not do the work; says nothing about the input.</summary>
 public class WorkerUnavailableException(string message) : Exception(message);
@@ -17,6 +23,7 @@ public sealed class WorkerHub(TimeProvider time, bool isEnabled)
     private const int ErrorsBeforeCoolDown = 3;
     private const string StoppedMessage = "The local worker has stopped.";
 
+    private static readonly TimeSpan ActivityWindow = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan SeenWindow = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan ClaimDeadline = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan DefaultCoolDown = TimeSpan.FromMinutes(30);
@@ -30,6 +37,9 @@ public sealed class WorkerHub(TimeProvider time, bool isEnabled)
 
     // One input that always fails is a problem of the input, so only different ones speak against the worker.
     private readonly HashSet<string> _failedInputs = [];
+
+    // Oldest first, only for the statistics.
+    private readonly Queue<Answer> _answers = [];
 
     // Wakes the waiting claim, which then looks at the state again under the gate.
     private TaskCompletionSource _change = NewChange();
@@ -51,8 +61,22 @@ public sealed class WorkerHub(TimeProvider time, bool isEnabled)
             {
                 var now = time.GetUtcNow();
                 var coolDownUntil = _coolDownUntil > now ? _coolDownUntil : null;
-                var isAvailable = isEnabled && coolDownUntil is null && now - _lastSeenAt <= SeenWindow;
-                return new WorkerStatus(isEnabled, isAvailable, _lastSeenAt, coolDownUntil);
+                var isConnected = isEnabled && now - _lastSeenAt <= SeenWindow;
+                return new WorkerStatus(isEnabled, isConnected, isConnected && coolDownUntil is null, _lastSeenAt, coolDownUntil);
+            }
+        }
+    }
+
+    public WorkerLoad Load
+    {
+        get
+        {
+            lock (_gate)
+            {
+                ForgetOldAnswers();
+                var activity = new WorkerActivity(
+                    _answers.Count, _answers.Count(a => a.IsFailure), _answers.Aggregate(LlmUsage.Zero, (sum, a) => sum + a.Usage));
+                return new WorkerLoad(_unclaimed.Count, _claimed.Count, activity);
             }
         }
     }
@@ -118,6 +142,7 @@ public sealed class WorkerHub(TimeProvider time, bool isEnabled)
                 return false;
             }
 
+            Remember(result);
             switch (result)
             {
                 case { Response: { } response, Failure: null }:
@@ -256,6 +281,27 @@ public sealed class WorkerHub(TimeProvider time, bool isEnabled)
         }
     }
 
+    private void Remember(WorkerResult result)
+    {
+        // A request given back at the end of the worker was not answered.
+        if (result.Failure?.Kind == WorkerFailureKind.Stopped)
+        {
+            return;
+        }
+
+        ForgetOldAnswers();
+        _answers.Enqueue(new Answer(time.GetUtcNow(), result.Response is null, result.Response?.Usage ?? LlmUsage.Zero));
+    }
+
+    private void ForgetOldAnswers()
+    {
+        var since = time.GetUtcNow() - ActivityWindow;
+        while (_answers.TryPeek(out var oldest) && oldest.At <= since)
+        {
+            _answers.Dequeue();
+        }
+    }
+
     private void FailInput(PendingRequest pending, string message)
     {
         _failedInputs.Add(pending.Request.User);
@@ -288,6 +334,8 @@ public sealed class WorkerHub(TimeProvider time, bool isEnabled)
 
         _unclaimed.Clear();
     }
+
+    private sealed record Answer(DateTimeOffset At, bool IsFailure, LlmUsage Usage);
 
     /// <summary>Not thread-safe; used only under the gate of the hub.</summary>
     private sealed class PendingRequest(LlmRequest request)

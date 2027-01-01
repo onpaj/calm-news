@@ -11,6 +11,7 @@ public static class ModelPricing
         ["claude-haiku-5-5"] = (0.10m, 0.50m),
         ["claude-sonnet-5-6"] = (2m, 10m),
         ["claude-opus-5-6"] = (4m, 20m),
+        ["text-embedding-3-small"] = (0.02m, 0m),
     };
 
     public static decimal? CostUsd(string model, LlmUsage usage) =>
