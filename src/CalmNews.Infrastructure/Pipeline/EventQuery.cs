@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using CalmNews.Core.Articles;
 using CalmNews.Core.Profiles;
 using CalmNews.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -48,6 +49,25 @@ public class EventQuery(CalmDbContext db)
 
     public async Task<IReadOnlySet<long>> ReadIdsAsync(Guid profileId, IReadOnlyCollection<long> clusterIds, CancellationToken ct) =>
         (await ReadBy(profileId).Where(c => clusterIds.Contains(c.Id)).Select(c => c.Id).ToListAsync(ct)).ToHashSet();
+
+    /// <summary>Events without a photo are not in the dictionary.</summary>
+    public async Task<IReadOnlyDictionary<long, ArticlePhoto>> PhotosAsync(IReadOnlyCollection<long> eventIds, CancellationToken ct)
+    {
+        var rows = await db.Articles
+            .Where(a => a.ClusterId != null && eventIds.Contains(a.ClusterId.Value) && a.ImageUrl != null)
+            .Select(a => new
+            {
+                EventId = a.ClusterId!.Value,
+                Photo = new ArticlePhoto(a.ImageUrl!, a.Source.Name, a.UrlCanonical, a.PublishedAt, a.Source.HasTinyImages),
+            })
+            .ToListAsync(ct);
+        return rows.GroupBy(r => r.EventId, r => r.Photo).ToDictionary(g => g.Key, g => ArticlePhoto.Choose(g)!);
+    }
+
+    /// <summary>The same choice from articles that are already loaded, with their sources.</summary>
+    public static ArticlePhoto? PhotoOf(IEnumerable<ArticleEntity> articles) => ArticlePhoto.Choose(articles
+        .Where(a => a.ImageUrl != null)
+        .Select(a => new ArticlePhoto(a.ImageUrl!, a.Source.Name, a.UrlCanonical, a.PublishedAt, a.Source.HasTinyImages)));
 
     /// <summary>A mark counts only while the event keeps the label the reader saw, so that an event that changed comes back.</summary>
     private IQueryable<Cluster> ReadBy(Guid profileId) =>
