@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace CalmNews.Infrastructure.Feeds;
 
-public record FeedSource(string Name, string FeedUrl, string Language, double Weight);
+public record FeedSource(string Name, string FeedUrl, string Language, double Weight, bool HasTinyImages = false);
 
 /// <summary>What the server said about the version it sent, returned to it with the next request.</summary>
 public record FeedVersion(string? Etag, string? LastModified)

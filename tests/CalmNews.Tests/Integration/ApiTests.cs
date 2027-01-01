@@ -287,6 +287,64 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
         Assert.DoesNotContain("Drobnost", top);
     }
 
+    private async Task PublishWithPhotosAsync()
+    {
+        var at = _app.World.Now;
+        _app.World.Publish("irozhlas", "Povodně na Moravě", 0, 8, at: at.AddHours(-3), image: "https://i.test/tiny.jpg");
+        _app.World.Publish("ct24", "Povodně", 0.05, 8, at: at.AddHours(-2));
+        _app.World.Publish("novinky", "Velká voda", 0.1, 8, at: at.AddHours(-1), image: "https://i.test/large.jpg");
+        await _app.Pipeline.CollectAsync(Ct);
+    }
+
+    [Fact]
+    public async Task Event_has_the_same_photo_in_the_list_and_in_the_detail()
+    {
+        await PublishWithPhotosAsync();
+        var (client, _) = await ReaderAsync();
+
+        var listed = Assert.Single((await GetAsync(client, "/api/events"))!.AsArray())!;
+        var detail = (await GetAsync(client, $"/api/events/{listed["id"]}"))!;
+
+        Assert.Equal("https://i.test/large.jpg", (string?)listed["image"]!["url"]);
+        Assert.Equal("Novinky.cz", (string?)listed["image"]!["source"]);
+        Assert.StartsWith("https://www.novinky.cz/", (string?)listed["image"]!["articleUrl"]);
+        Assert.True(JsonNode.DeepEquals(listed["image"], detail["image"]));
+    }
+
+    [Fact]
+    public async Task Mcp_returns_the_photo_of_an_event()
+    {
+        await PublishWithPhotosAsync();
+        var (_, key) = await ReaderAsync();
+        var client = _app.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", key);
+
+        var (_, top) = await McpAsync(client, "tools/call", new { name = "top_events", arguments = new { } });
+
+        Assert.Contains("https://i.test/large.jpg", top);
+        Assert.DoesNotContain("https://i.test/tiny.jpg", top);
+    }
+
+    [Fact]
+    public async Task Event_without_a_photo_says_so()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+
+        var listed = (await GetAsync(client, "/api/events"))![0]!.AsObject();
+        Assert.True(listed.ContainsKey("image"));
+        Assert.Null(listed["image"]);
+    }
+
+    [Fact]
+    public async Task Pages_may_show_pictures_from_https_only()
+    {
+        using var response = await _app.CreateClient().GetAsync("/health", Ct);
+
+        Assert.Contains("img-src 'self' data: https:;", Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+        Assert.Equal("no-referrer", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
+    }
+
     [Fact]
     public async Task Health_answers_and_unknown_api_path_is_not_the_web_page()
     {

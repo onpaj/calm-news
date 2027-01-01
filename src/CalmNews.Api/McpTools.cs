@@ -37,6 +37,7 @@ public class McpTools(IHttpContextAccessor accessor, EventQuery query, CalmDbCon
         var found = await query.FindAsync(
             new EventFilter(from, now, accessor.HttpContext!.CurrentProfile().Thresholds, Text: text),
             Math.Clamp(limit, 1, EventEndpoints.MaxEvents), ct);
-        return [.. found.Select(EventSummaryDto.From)];
+        var photos = await query.PhotosAsync([.. found.Select(c => c.Id)], ct);
+        return [.. found.Select(c => EventSummaryDto.From(c, photos.GetValueOrDefault(c.Id)))];
     }
 }

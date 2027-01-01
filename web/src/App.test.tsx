@@ -15,6 +15,8 @@ const event: EventDetail = {
   },
   articles: [{ title: 'ŠOK v rozpočtu!', url: 'https://a.cz/1', source: 'A', publishedAt: '2027-01-04T05:00:00Z' }],
 }
+const image = { url: 'https://i.test/a.jpg', source: 'iDNES.cz', articleUrl: 'https://idnes.test/clanek' }
+const photo = () => document.querySelector<HTMLImageElement>('article img')
 const profile: Profile = {
   name: '', digestEmail: null, digestHour: 7, accessKey: 'klic',
   thresholds: { minSignificance: 5, maxSensationalism: 7, maxNegativity: 10, categories: {}, categoryOrder: [] },
@@ -92,6 +94,39 @@ test('detail shows claims and original titles but no unsafe links', async () => 
   expect(screen.getByText('Uvádí zdroj')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'urad.cz' })).toBeTruthy()
   expect(screen.getAllByRole('link').every((a) => !a.getAttribute('href')?.startsWith('javascript'))).toBe(true)
+})
+
+test('overview shows a thumbnail with its source', async () => {
+  open('/', { 'GET /api/events': [200, [{ ...event, image }]] })
+  expect(await screen.findByText('iDNES.cz')).toBeTruthy()
+  expect(photo()?.getAttribute('src')).toBe(image.url)
+  expect(photo()?.getAttribute('alt')).toBe('')
+  expect(photo()?.getAttribute('loading')).toBe('lazy')
+})
+
+test('detail shows the photo with a link to its article', async () => {
+  open('/udalost/7', { 'GET /api/events/7': [200, { ...event, image }] })
+  expect((await screen.findByRole('link', { name: 'iDNES.cz' })).getAttribute('href')).toBe(image.articleUrl)
+  expect(photo()?.getAttribute('src')).toBe(image.url)
+  expect(photo()?.getAttribute('alt')).toBe('')
+})
+
+test.each([
+  ['/', 'GET /api/events', [{ ...event, image }]],
+  ['/udalost/7', 'GET /api/events/7', { ...event, image }],
+])('photo that fails to load disappears with its credit on %s', async (path, route, body) => {
+  open(path, { [route]: [200, body] })
+  await screen.findByText('iDNES.cz')
+  fireEvent.error(photo()!)
+  expect(photo()).toBeNull()
+  expect(screen.queryByText('iDNES.cz')).toBeNull()
+  expect(screen.getByText(event.title)).toBeTruthy()
+})
+
+test.each([null, undefined])('event whose image is %s is only text', async (missing) => {
+  open('/', { 'GET /api/events': [200, [{ ...event, image: missing }]] })
+  expect(await screen.findByText(event.title)).toBeTruthy()
+  expect(photo()).toBeNull()
 })
 
 test('settings save the changed category and show server validation', async () => {
