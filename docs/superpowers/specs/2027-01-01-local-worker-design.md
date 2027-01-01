@@ -122,7 +122,10 @@ this. Alert wiring follows the existing events.
 Worker failures come in two kinds, and the result contract carries which one it is:
 
 - **The worker could not do the work** — request never claimed, worker unreachable, subscription
-  limit (`limit`), or the worker is shutting down (`stopped`). Says nothing about the input. With fallback: the call goes to the API. Without:
+  limit (`limit`), the worker is
+  shutting down (`stopped`), or the CLI failed before the model did any work (service down, unknown
+  model, CLI broken; reported as `limit` without a time, so a 30-minute cool-down follows). A CLI
+  that is not logged in stops the worker with a message, so healthy articles never pay for it. Says nothing about the input. With fallback: the call goes to the API. Without:
   free failure, not recorded as usage, not counted against the article/event; retried next run.
 - **The CLI ran on this input and did not produce a usable answer** — an answer that fails parsing
   or validation, a CLI error that is not a limit, more than twice the allowed searches, or a claimed
