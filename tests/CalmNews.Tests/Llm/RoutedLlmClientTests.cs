@@ -70,4 +70,25 @@ public class RoutedLlmClientTests
         Assert.Equal(("reason", true, true), (failure.Message, failure.IsFree, failure.IsLocal));
         Assert.Equal(LlmUsage.Zero, failure.Usage);
     }
+
+    [Theory]
+    [InlineData(WorkerFailureKind.Limit)]
+    [InlineData(WorkerFailureKind.Stopped)]
+    public async Task Input_the_worker_answered_unusably_is_not_retried_by_the_api(WorkerFailureKind retryFailure)
+    {
+        _hub.Touch();
+        var call = StructuredCall.RunAsync(new RoutedLlmClient(_hub, _api), Request, r => r.Text, maxAttempts: 2, Ct);
+        var unusable = new WorkerResult(new LlmResponse("max_tokens", "", LlmUsage.Zero, []));
+
+        foreach (var result in new[] { unusable, Failed(retryFailure) })
+        {
+            var job = Assert.Single(await _hub.ClaimAsync(1, TimeSpan.FromSeconds(20), Ct));
+            Assert.True(_hub.Complete(job.Id, result));
+        }
+
+        var outcome = await call;
+        Assert.Empty(_api.Requests);
+        // Counted as local work: the first attempt did run, even though it reported no usage.
+        Assert.Equal((true, false, true), (outcome.IsApiFailure, outcome.IsFree, outcome.IsLocal));
+    }
 }

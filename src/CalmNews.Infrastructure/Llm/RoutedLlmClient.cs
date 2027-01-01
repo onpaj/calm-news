@@ -2,7 +2,7 @@ using CalmNews.Core.Llm;
 
 namespace CalmNews.Infrastructure.Llm;
 
-/// <summary>Worker first, then the API. Null means that way is closed for these calls.</summary>
+/// <summary>Worker first, then the API. Null means that way is closed for these calls, and a local-only request never uses the API.</summary>
 public class RoutedLlmClient(WorkerHub? worker, ILlmClient? api) : ILlmClient
 {
     public async Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken ct)
@@ -20,7 +20,7 @@ public class RoutedLlmClient(WorkerHub? worker, ILlmClient? api) : ILlmClient
             }
         }
 
-        return api is not null
+        return api is not null && !request.IsLocalOnly
             ? await api.CompleteAsync(request, ct)
             : throw new LlmException(reason, LlmUsage.Zero, null, isFree: true, isLocal: true);
     }

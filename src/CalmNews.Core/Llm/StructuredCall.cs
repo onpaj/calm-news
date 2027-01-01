@@ -15,22 +15,26 @@ public static class StructuredCall
         var error = "";
         // A single paid attempt makes the whole outcome paid, so the paid ceiling is never under-counted.
         var isLocal = true;
+        var next = request;
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
             LlmResponse response;
             try
             {
-                response = await llm.CompleteAsync(request, ct);
+                response = await llm.CompleteAsync(next, ct);
             }
             catch (LlmException e)
             {
+                // After an earlier attempt the call as a whole is not free, whatever usage that attempt reported.
                 return new LlmOutcome<T>(
                     null, e.Message, usage + e.Usage, IsApiFailure: true,
-                    IsFree: e.IsFree && usage == LlmUsage.Zero, IsLocal: isLocal && e.IsLocal);
+                    IsFree: e.IsFree && attempt == 1, IsLocal: isLocal && e.IsLocal);
             }
 
             usage += response.Usage;
             isLocal &= response.IsLocal;
+            // Should this answer prove unusable, the input is the suspect and a paid retry would be a waste.
+            if (response.IsLocal) next = request with { IsLocalOnly = true };
             if (response.StopReason != CompleteStopReason)
             {
                 error = $"stop_reason = {response.StopReason}";

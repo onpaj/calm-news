@@ -8,8 +8,10 @@ public interface ILlmClient
 }
 
 /// <param name="MaxSearches">Web search is offered to the model only when this is above zero.</param>
+/// <param name="IsLocalOnly">The worker already worked on this input, so it must not be paid for as well.</param>
 public record LlmRequest(
-    string Model, string Effort, int MaxTokens, string System, string User, JsonObject Schema, int MaxSearches = 0);
+    string Model, string Effort, int MaxTokens, string System, string User, JsonObject Schema, int MaxSearches = 0,
+    bool IsLocalOnly = false);
 
 public record LlmResponse(
     string StopReason, string Text, LlmUsage Usage, IReadOnlyList<string> SearchResultUrls, bool IsLocal = false);

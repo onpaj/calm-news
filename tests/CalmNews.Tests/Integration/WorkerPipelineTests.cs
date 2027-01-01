@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using CalmNews.Core.Llm;
 using CalmNews.Infrastructure.Data;
 using CalmNews.Infrastructure.Llm;
+using CalmNews.Infrastructure.Pipeline;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -48,6 +49,22 @@ public sealed class WorkerPipelineTests(Postgres postgres) : IAsyncDisposable
     /// <summary>Stages of the two Claude steps with their calls, such as "triage 2".</summary>
     private Task<List<string>> UsageAsync() => _app.QueryAsync(db => db.LlmUsage
         .Where(u => u.Stage != "embedding").OrderBy(u => u.Stage).Select(u => u.Stage + " " + u.Calls).ToListAsync(Ct));
+
+    /// <summary>Publishes one article per title and leaves them all waiting for triage.</summary>
+    private async Task PublishWaitingAsync(params string[] titles)
+    {
+        for (var i = 0; i < titles.Length; i++) World.Publish("ct24", titles[i], i * 1.5, at: World.Now.AddHours(i - titles.Length));
+        World.IsLlmDown = true;
+        await _app.Pipeline.CollectAsync(Ct);
+        World.IsLlmDown = false;
+    }
+
+    /// <summary>One run of the step alone. Collecting may run it again, and by then the work may be routed differently.</summary>
+    private async Task TriageOnceAsync()
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<TriageStep>().RunAsync(Ct);
+    }
 
     private int LogCount(string name) => _app.Logs.Count(l => l.Event == name);
 
@@ -139,10 +156,77 @@ public sealed class WorkerPipelineTests(Postgres postgres) : IAsyncDisposable
         World.Publish("ct24", "Povodně", 0, 8);
 
         await _app.Pipeline.CollectAsync(Ct);
+        // Nobody may score the event, and without a score no review would be due.
+        await _app.QueryAsync(db => db.Clusters.ExecuteUpdateAsync(s => s.SetProperty(c => c.Significance, 8), Ct));
         await _app.Pipeline.ReviewAsync(Ct);
 
         Assert.Equal(ArticleStatus.Clustered, Assert.Single(await ArticlesAsync()).Status);
+        Assert.Null(Assert.Single(await ClustersAsync()).ReviewedAt);
         AssertNoApiCall();
+    }
+
+    [Fact]
+    public async Task Article_the_worker_answered_unusably_is_not_passed_to_the_api()
+    {
+        StartApp(WithWorkerKey);
+        await PublishWaitingAsync("Povodně");
+        var unusable = new WorkerResult(new LlmResponse("max_tokens", "", new LlmUsage(100, 10, 0), []));
+        var results = new Queue<WorkerResult>([unusable, Failed(WorkerFailureKind.Limit)]);
+        await using var worker = ConnectWorker(_ => results.Dequeue());
+
+        await TriageOnceAsync();
+
+        Assert.Equal(2, worker.Requests.Count);
+        AssertNoApiCall();
+        Assert.Equal(["triage-local 1"], await UsageAsync());
+        var article = Assert.Single(await ArticlesAsync());
+        Assert.Equal((ArticleStatus.Clustered, 1), (article.Status, article.Attempts));
+    }
+
+    [Fact]
+    public async Task Api_outage_behind_the_worker_is_reported_and_not_blamed_on_the_article()
+    {
+        StartApp(WithWorkerKey);
+        await PublishWaitingAsync("Povodně", "Volby");
+        var reportedBefore = LogCount("StepFailed");
+        World.IsLlmDown = true;
+        Hub.Touch();
+
+        var triaging = TriageOnceAsync();
+        var (first, second) = await ClaimTwoAsync();
+        Assert.True(Hub.Complete(first.Id, Scored(first.Request)));
+        Assert.True(Hub.Complete(second.Id, Failed(WorkerFailureKind.Limit)));
+        await triaging;
+
+        var articles = await ArticlesAsync();
+        Assert.Single(articles, a => a.Status == ArticleStatus.Triaged);
+        var waiting = Assert.Single(articles, a => a.Status == ArticleStatus.Clustered);
+        Assert.Equal((0, null), (waiting.Attempts, waiting.LastError));
+        Assert.Equal(1, LogCount("StepFailed") - reportedBefore);
+    }
+
+    [Fact]
+    public async Task Api_outage_during_triage_is_reported()
+    {
+        StartApp();
+        await PublishWaitingAsync("Povodně");
+
+        Assert.Contains(_app.Logs, l => l is { Level: LogLevel.Error, Event: "StepFailed" } && l.Message.StartsWith("Triage API", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Api_outage_during_review_is_reported()
+    {
+        StartApp();
+        World.Publish("ct24", "Povodně", 0, 8);
+        await _app.Pipeline.CollectAsync(Ct);
+        World.IsLlmDown = true;
+
+        await _app.Pipeline.ReviewAsync(Ct);
+
+        var failure = Assert.Single(_app.Logs, l => l.Event == "StepFailed");
+        Assert.Equal(LogLevel.Error, failure.Level);
+        Assert.StartsWith("Review API", failure.Message);
     }
 
     [Fact]

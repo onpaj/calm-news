@@ -14,7 +14,7 @@ public class TriageStep(
 {
     private const int BatchSize = 8;
 
-    // Failures of the API count only when other articles pass, so an outage uses none of them up.
+    // Failures of the API count only when it scores other articles, so an outage uses none of them up.
     // The worker tells its own trouble from a failed article, so its failures always count.
     private const int MaxAttempts = 10;
     private readonly PipelineOptions _options = options.Value;
@@ -41,8 +41,11 @@ public class TriageStep(
             var candidates = await CandidatesAsync(batch, ct);
             var outcomes = await Task.WhenAll(batch.Select(a => triager.TriageAsync(ToArticle(a), candidates[a.Id], ct)));
 
-            var isOutage = outcomes.All(o => o.IsApiFailure);
-            if (isOutage) LogOutage(outcomes);
+            // Judged without the worker's outcomes: its success must not make the articles look guilty of an outage.
+            var isApiDown = outcomes.Any(o => !o.IsLocal) && outcomes.All(o => o.IsLocal || o.IsApiFailure);
+            var isWorkerFailing = outcomes.All(o => o.IsLocal && o.IsApiFailure);
+            if (isApiDown) logger.LogError(PipelineEvents.StepFailed, "Triage API is failing: {Error}", outcomes.First(o => !o.IsLocal).Error);
+            if (isWorkerFailing) logger.LogWarning("Triage by the local worker is failing: {Error}", outcomes[0].Error);
 
             // Saved one by one: the calls are paid for, so none of them may be lost to a problem with another.
             foreach (var (article, outcome) in batch.Zip(outcomes))
@@ -50,7 +53,7 @@ public class TriageStep(
                 await router.RecordAsync(Stages.Triage, _options.TriageModel, outcome, ct);
 
                 // Nobody could do the work, which says nothing about the article: it waits for the next run.
-                if (outcome.IsRefusedByWorker || (isOutage && !outcome.IsLocal))
+                if (outcome.IsRefusedByWorker || (isApiDown && !outcome.IsLocal))
                 {
                     refused.Add(article.Id);
                     continue;
@@ -63,7 +66,7 @@ public class TriageStep(
                 await transaction.CommitAsync(ct);
             }
 
-            if (isOutage) return finished;
+            if (isApiDown || isWorkerFailing) return finished;
         }
     }
 
@@ -74,12 +77,6 @@ public class TriageStep(
     {
         if (lane.IsBudgetSpent) logger.LogWarning(PipelineEvents.BudgetNearlySpent, "Daily triage limit {Limit} reached", _options.MaxTriagesPerDay);
         else logger.LogInformation("Triage waits for the local worker");
-    }
-
-    private void LogOutage(IReadOnlyList<LlmOutcome<TriageScore>> outcomes)
-    {
-        if (outcomes.FirstOrDefault(o => !o.IsLocal) is { } broken) logger.LogError(PipelineEvents.StepFailed, "Triage API is failing: {Error}", broken.Error);
-        else logger.LogWarning("Triage by the local worker is failing: {Error}", outcomes[0].Error);
     }
 
     private async Task<Dictionary<long, IReadOnlyList<ClusterCandidate>>> CandidatesAsync(
