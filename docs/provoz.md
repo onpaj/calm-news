@@ -39,7 +39,7 @@ curl -X POST -H "X-Admin-Key: $KEY" -H 'Content-Type: application/json' \
 curl -X DELETE -H "X-Admin-Key: $KEY" "$URL/api/admin/invites/TOKEN"      # zrušit pozvánku
 ```
 
-Pozvánka platí opakovaně, dokud ji nezrušíš. Kdo ji už použil, tomu přístup zůstane.
+Pozvánka jde použít pětkrát, nebo dokud ji nezrušíš. Kdo ji už použil, tomu přístup zůstane.
 
 ## Nastavení nákladů
 
