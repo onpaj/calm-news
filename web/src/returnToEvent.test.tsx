@@ -8,7 +8,7 @@ import type { EventDetail, Profile } from './api'
 import { forgetOverview, isPlainClick, recallOverview, rememberOverview, type OverviewSnapshot } from './overviewMemory'
 
 const event: EventDetail = {
-  id: 7, title: 'Vláda schválila rozpočet', summary: 'Shrnutí.', category: 'economy', significance: 7, sourceCount: 3, articleCount: 4,
+  id: 7, title: 'Vláda schválila rozpočet', summary: 'Shrnutí.', category: 'economy', significance: 7, sensationalism: 3, negativity: 5, sourceCount: 3, articleCount: 4,
   verdict: 'confirmed', lastArticleAt: '2027-01-01T05:00:00Z', isRead: false, review: null, articles: [],
 }
 const other: EventDetail = { ...event, id: 8, title: 'Inflace zpomalila' }

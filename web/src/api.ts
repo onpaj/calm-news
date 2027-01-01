@@ -1,6 +1,13 @@
 export type Verdict = 'confirmed' | 'single_source' | 'developing' | 'disputed' | 'misleading' | 'likely_false'
 export type ClaimStatus = 'confirmed' | 'reported' | 'disputed' | 'speculation'
 
+export type KeywordKind = 'topic' | 'person' | 'org' | 'place'
+
+export interface Keyword {
+  text: string
+  kind: KeywordKind
+}
+
 export interface EventImage {
   url: string
   source: string
@@ -29,6 +36,10 @@ export interface Claim {
 }
 
 export interface EventDetail extends EventSummary {
+  sensationalism: number
+  negativity: number
+  /** Missing in details cached before keywords were added. */
+  keywords?: Keyword[]
   review: {
     claims: Claim[]
     context: string

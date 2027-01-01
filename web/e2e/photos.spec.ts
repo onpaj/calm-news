@@ -12,6 +12,9 @@ const withPhoto = {
 const withoutPhoto = { ...withPhoto, id: 8, title: 'Inflace v září zpomalila na 2,1 procenta, hlavně kvůli levnějším potravinám', image: null }
 const detail = {
   ...withPhoto,
+  sensationalism: 3,
+  negativity: 5,
+  keywords: [{ text: 'rozpočet', kind: 'topic' }],
   review: null,
   articles: [{ title: 'Czech government approves budget', url: withPhoto.image.articleUrl, source: 'The Guardian World', publishedAt: '2027-01-04T05:00:00Z' }],
 }

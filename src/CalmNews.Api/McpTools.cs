@@ -26,7 +26,7 @@ public class McpTools(IHttpContextAccessor accessor, EventQuery query, CalmDbCon
         FindAsync(Math.Clamp(days, 1, MaxDays) * HoursPerDay, text, limit, ct);
 
     [McpServerTool(Name = "get_event", ReadOnly = true)]
-    [Description("Detail of an event: the verdict, claims with their verification status, context and links to the source articles. Texts are in Czech.")]
+    [Description("Detail of an event: the verdict, claims with their verification status, context, keywords and links to the source articles. Texts are in Czech.")]
     public Task<EventDetailDto?> GetEvent([Description("Event id")] long id, CancellationToken ct = default) =>
         EventEndpoints.FindDetailAsync(db, id, ct);
 

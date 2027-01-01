@@ -121,6 +121,39 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
         Assert.Equal(["economy", "economy", "economy", "sport"], (await ListAsync(client, "/api/events")).Select(e => e.Item1));
     }
 
+    private async Task<JsonNode> DetailOfFloodsAsync(Func<Task>? beforeReading = null)
+    {
+        var earlier = _app.World.Now.AddHours(-2);
+        _app.World.Publish("ct24", "Povodně", 0, 8, at: earlier, keywords: [("Praha", "place"), ("DSA", "org")]);
+        _app.World.Publish("novinky", "Velká voda", 0, 8, at: earlier.AddHours(1), keywords: [("dsa", "org"), ("povodeň", "topic")]);
+        await _app.Pipeline.CollectAsync(Ct);
+        if (beforeReading is not null) await beforeReading();
+        var (client, _) = await ReaderAsync();
+        var id = (long)Assert.Single((await GetAsync(client, "/api/events"))!.AsArray())!["id"]!;
+        return (await GetAsync(client, $"/api/events/{id}"))!;
+    }
+
+    private static IEnumerable<(string, string)> Keywords(JsonNode detail) =>
+        detail["keywords"]!.AsArray().Select(k => ((string)k!["text"]!, (string)k["kind"]!));
+
+    [Fact]
+    public async Task Detail_has_the_keywords_of_all_articles_in_their_original_spelling()
+    {
+        var detail = await DetailOfFloodsAsync();
+
+        Assert.Equal([("DSA", "org"), ("Praha", "place"), ("povodeň", "topic")], Keywords(detail));
+    }
+
+    [Fact]
+    public async Task Detail_without_the_score_of_one_article_has_the_keywords_of_the_others()
+    {
+        var detail = await DetailOfFloodsAsync(() => _app.ChangeAsync(db =>
+            db.ArticleScores.Remove(db.ArticleScores.Single(s => db.Articles.Any(a => a.Id == s.ArticleId && a.Title == "Velká voda")))));
+
+        Assert.Equal(2, detail["articles"]!.AsArray().Count);
+        Assert.Equal([("Praha", "place"), ("DSA", "org")], Keywords(detail));
+    }
+
     [Fact]
     public async Task Detail_shows_review_with_claims_and_original_articles()
     {
