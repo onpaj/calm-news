@@ -104,7 +104,7 @@ function EventList({ events, isFiltered, hasLoaded, onToggleRead, endRef }: Even
   if (events.length === 0) {
     const unfiltered = hasLoaded ? 'Všechno přečteno. Hezký den.' : 'Za posledních 24 hodin se nestalo nic nového, co by prošlo tvým nastavením.'
     return (
-      <p ref={endRef} tabIndex={-1} className="py-16 font-serif text-xl">
+      <p ref={endRef} tabIndex={-1} className="py-16 font-serif text-xl" style={{ viewTransitionName: 'end' }}>
         {isFiltered ? 'Nic takového se za posledních 24 hodin nenašlo.' : unfiltered}
       </p>
     )

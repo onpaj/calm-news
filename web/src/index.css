@@ -69,6 +69,13 @@ input[type='range'] {
 }
 
 /* Marking an event as read: it fades away first, and only then the rest moves up, so that texts do not overlap. */
+:root {
+  view-transition-name: none;
+}
+/* Otherwise the whole page ignores clicks until the animation ends. The moving parts themselves still do. */
+::view-transition {
+  pointer-events: none;
+}
 ::view-transition-group(*) {
   animation-duration: 0.2s;
   animation-delay: 0.15s;
