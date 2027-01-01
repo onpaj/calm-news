@@ -43,8 +43,32 @@ public class StructuredCallTests
         Assert.Equal(isLocal, outcome.IsLocal);
     }
 
-    private sealed class FailingLlm(LlmException failure) : ILlmClient
+    [Fact]
+    public async Task Local_failure_after_a_paid_attempt_stays_paid()
     {
-        public Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken ct) => throw failure;
+        var failure = new LlmException("down", LlmUsage.Zero, null, isLocal: true);
+
+        var outcome = await Run(new FailingLlm(failure, Reply("bad", isLocal: false)));
+
+        Assert.True(outcome.IsApiFailure);
+        Assert.False(outcome.IsLocal);
+    }
+
+    [Fact]
+    public async Task Unusable_local_attempts_make_a_local_failure()
+    {
+        var outcome = await Run(new FakeLlm(Reply("bad", isLocal: true), Reply("bad", isLocal: true)));
+
+        Assert.NotNull(outcome.Error);
+        Assert.True(outcome.IsLocal);
+    }
+
+    /// <summary>Gives the replies in order, then fails.</summary>
+    private sealed class FailingLlm(LlmException failure, params LlmResponse[] replies) : ILlmClient
+    {
+        private readonly Queue<LlmResponse> _replies = new(replies);
+
+        public Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken ct) =>
+            _replies.TryDequeue(out var reply) ? Task.FromResult(reply) : throw failure;
     }
 }
