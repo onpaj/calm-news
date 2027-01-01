@@ -2,6 +2,8 @@ using CalmNews.Core.Profiles;
 using CalmNews.Core.Review;
 using CalmNews.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace CalmNews.Tests.Integration;
 
@@ -54,6 +56,20 @@ public sealed class PipelineTests(Postgres postgres) : IAsyncDisposable
     public async Task Sources_with_tiny_pictures_are_marked() =>
         Assert.Equal(["BBC World", "iROZHLAS"], (await _app.QueryAsync(db =>
             db.Sources.Where(s => s.HasTinyImages).Select(s => s.Name).ToListAsync(Ct))).Order(StringComparer.Ordinal));
+
+    [Fact]
+    public async Task Migration_marks_tiny_pictures_of_sources_already_in_the_database()
+    {
+        var marked = await _app.QueryAsync(async db =>
+        {
+            var migrator = db.GetService<IMigrator>();
+            await migrator.MigrateAsync("EventReads", Ct);
+            await migrator.MigrateAsync(cancellationToken: Ct);
+            return await db.Sources.Where(s => s.HasTinyImages).Select(s => s.Name).ToListAsync(Ct);
+        });
+
+        Assert.Equal(["BBC World", "iROZHLAS"], marked.Order(StringComparer.Ordinal));
+    }
 
     [Fact]
     public async Task Running_again_pays_for_nothing_new()
