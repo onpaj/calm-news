@@ -104,6 +104,18 @@ test('reloads only after the new version has taken over', async () => {
   expect(reload).toHaveBeenCalledTimes(1)
 })
 
+test('switches to a yet newer version that replaces the accepted one', async () => {
+  await start()
+  const accepted = registration.download()
+  applyUpdate()
+  const newer = registration.download()
+  accepted.become('redundant')
+  expect(reload).not.toHaveBeenCalled()
+  expect(newer.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' })
+  newer.become('activated')
+  expect(reload).toHaveBeenCalledTimes(1)
+})
+
 test('does not reload when another tab switches to the new version', async () => {
   await start()
   registration.download().become('activated')

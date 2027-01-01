@@ -70,7 +70,11 @@ export function applyUpdate(): void {
     reloadPage()
     return
   }
-  worker.addEventListener('statechange', () => worker.state === 'activated' && reloadPage())
+  worker.addEventListener('statechange', () => {
+    if (worker.state === 'activated') reloadPage()
+    // A yet newer version was downloaded before this one could take over, and waits in its place.
+    if (worker.state === 'redundant') applyUpdate()
+  })
   // Understood by the generated service worker, see vite.config.ts.
   worker.postMessage({ type: 'SKIP_WAITING' })
 }
