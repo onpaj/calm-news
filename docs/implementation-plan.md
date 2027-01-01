@@ -76,6 +76,7 @@ Tables in PostgreSQL, migrations through EF Core. Vectors have 512 dimensions (s
 | `cluster_reviews` | `id`, `cluster_id`, `verdict`, `summary`, `context`, `claims jsonb`, `sources jsonb`, `primary_source_url`, `hype_score`, `confidence`, `unknowns`, `model`, `prompt_version`, `created_at`, `input_tokens`, `output_tokens`, `search_count` | The history of reviews is kept; the last one applies. |
 | `profiles` | `id` (random UUID), `name`, `thresholds jsonb`, `digest_email`, `digest_hour`, `created_at` | `thresholds` holds the thresholds by category, the global minimum significance and the reader's order of categories. |
 | `invites` | `token`, `note`, `created_at`, `revoked_at` | Invitation links. |
+| `event_reads` | `profile_id`, `cluster_id`, `verdict`, `read_at` | What a reader marked as read, with the label they saw. |
 | `digests` | `id`, `profile_id`, `date`, `cluster_ids`, `sent_at` | Prevents sending twice and repeating events. |
 | `llm_usage` | `day`, `stage`, `model`, `calls`, `input_tokens`, `output_tokens`, `searches` | The basis for the daily budget and cost tracking. |
 
@@ -191,8 +192,10 @@ Size estimate: about 1,000–1,500 articles a day, so up to 45,000 rows in the 3
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/events?from&to&categories&minSignificance&maxSensationalism&q` | A list of events; the thresholds from the profile can be overridden by parameters. Without a category and `q` it is ordered by category sections, at most 3 events each; otherwise by significance. |
+| GET | `/api/events?from&to&categories&minSignificance&maxSensationalism&q&includeRead` | A list of events; the thresholds from the profile can be overridden by parameters. Without a category and `q` it is ordered by category sections, at most 3 events each; otherwise by significance. Events the reader marked as read are left out unless `includeRead` is true or there is a search text `q`; each item says `isRead`. |
 | GET | `/api/events/{id}` | Detail: review, claims, articles, sources. |
+| PUT | `/api/events/{id}/read` | Marks the event as read, with the label the reader saw. |
+| DELETE | `/api/events/{id}/read` | Takes the mark back. |
 | GET / PUT | `/api/profile` | Thresholds and digest settings. |
 | POST | `/api/invites/{token}/accept` | Creates a profile and sets a cookie. |
 | GET | `/feed.xml` | RSS output. |

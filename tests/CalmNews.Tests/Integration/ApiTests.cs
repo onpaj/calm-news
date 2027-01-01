@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 using CalmNews.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace CalmNews.Tests.Integration;
 
@@ -42,6 +43,13 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
         _app.World.Publish("novinky", "Drobnost", 1.5, 3);
         await _app.Pipeline.CollectAsync(Ct);
     }
+
+    private async Task<long> FirstEventIdAsync(HttpClient client) => (long)(await GetAsync(client, "/api/events"))![0]!["id"]!;
+
+    private static async Task MarkAsync(HttpClient client, long id, string? verdict = null) =>
+        (await client.PutAsJsonAsync($"/api/events/{id}/read", new { verdict }, Ct)).EnsureSuccessStatusCode();
+
+    private static long[] Ids(JsonNode? list) => [.. list!.AsArray().Select(e => (long)e!["id"]!)];
 
     [Theory]
     [InlineData("/api/events")]
@@ -224,6 +232,20 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Digest_and_feed_ignore_read_marks()
+    {
+        await PublishAsync();
+        var (client, key) = await ReaderAsync();
+        await MarkAsync(client, await FirstEventIdAsync(client));
+        _app.World.Now = _app.World.Now.AddHours(2);
+        await _app.Pipeline.DigestAsync(Ct);
+
+        var xml = await _app.CreateClient().GetStringAsync($"/feed.xml?profile={key}", Ct);
+
+        Assert.Contains("Věcně: Povodně", xml);
+    }
+
+    [Fact]
     public async Task Status_reports_sources_and_spending()
     {
         await PublishAsync();
@@ -270,5 +292,165 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
     {
         Assert.Equal("Healthy", await _app.CreateClient().GetStringAsync("/health", Ct));
         Assert.Equal(HttpStatusCode.NotFound, (await _app.CreateClient().GetAsync("/api/nic", Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Marking_an_event_read_saves_the_label_the_reader_saw()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(client);
+
+        var first = await client.PutAsJsonAsync($"/api/events/{id}/read", new { verdict = "developing" }, Ct);
+        var second = await client.PutAsJsonAsync($"/api/events/{id}/read", new { verdict = (string?)null }, Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, second.StatusCode);
+        var mark = Assert.Single(await _app.QueryAsync(db => db.EventReads.ToListAsync()));
+        Assert.Equal(id, mark.ClusterId);
+        Assert.Null(mark.Verdict);
+        Assert.Equal(_app.World.Now, mark.ReadAt);
+    }
+
+    [Fact]
+    public async Task Marking_twice_at_once_keeps_one_mark()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(client);
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ =>
+            client.PutAsJsonAsync($"/api/events/{id}/read", new { verdict = "confirmed" }, Ct)));
+
+        Assert.All(answers, a => Assert.Equal(HttpStatusCode.NoContent, a.StatusCode));
+        Assert.Equal(1, await _app.QueryAsync(db => db.EventReads.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Unknown_label_or_event_is_refused()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(client);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync("/api/events/999999/read", new { verdict = "confirmed" }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/events/{id}/read", new { verdict = "nonsense" }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/events/{id}/read", new { verdict = 99 }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _app.CreateClient().PutAsJsonAsync($"/api/events/{id}/read", new { verdict = "confirmed" }, Ct)).StatusCode);
+        Assert.Equal(0, await _app.QueryAsync(db => db.EventReads.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Unmarking_removes_the_mark_and_may_be_repeated()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(client);
+        (await client.PutAsJsonAsync($"/api/events/{id}/read", new { verdict = (string?)null }, Ct)).EnsureSuccessStatusCode();
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/events/{id}/read", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/events/{id}/read", Ct)).StatusCode);
+        Assert.Equal(0, await _app.QueryAsync(db => db.EventReads.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Marks_go_away_with_the_profile()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(client);
+        (await client.PutAsJsonAsync($"/api/events/{id}/read", new { verdict = (string?)null }, Ct)).EnsureSuccessStatusCode();
+
+        (await client.DeleteAsync("/api/profile", Ct)).EnsureSuccessStatusCode();
+
+        Assert.Equal(0, await _app.QueryAsync(db => db.EventReads.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Read_event_is_hidden_for_its_reader_until_asked_for()
+    {
+        await PublishAsync();
+        var (reader, _) = await ReaderAsync();
+        var (other, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(reader);
+
+        await MarkAsync(reader, id);
+
+        Assert.Empty((await GetAsync(reader, "/api/events"))!.AsArray());
+        var all = (await GetAsync(reader, "/api/events?includeRead=true&minSignificance=1"))!.AsArray();
+        Assert.Equal(2, all.Count);
+        Assert.All(all, e => Assert.Equal((long)e!["id"]! == id, (bool)e["isRead"]!));
+        Assert.Equal([id], Ids(await GetAsync(other, "/api/events")));
+        Assert.False((bool)(await GetAsync(other, "/api/events"))![0]!["isRead"]!);
+    }
+
+    [Fact]
+    public async Task Read_event_makes_room_for_the_next_one()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var top = await FirstEventIdAsync(client);
+
+        await MarkAsync(client, top);
+
+        var next = Assert.Single(Ids(await GetAsync(client, "/api/events?limit=1&minSignificance=1")));
+        Assert.NotEqual(top, next);
+    }
+
+    [Fact]
+    public async Task Read_event_makes_room_for_the_fourth_one_in_its_section()
+    {
+        var client = await ReaderOfEconomyAndSportAsync(Profile(order: ["sport", "economy"]));
+        var economy = Ids(await GetAsync(client, "/api/events"))[1];
+
+        await MarkAsync(client, economy);
+
+        Assert.Equal([("sport", 5.5), ("economy", 8), ("economy", 7), ("economy", 6)], await ListAsync(client, "/api/events"));
+    }
+
+    [Fact]
+    public async Task Sections_with_read_events_keep_their_order()
+    {
+        var client = await ReaderOfEconomyAndSportAsync(Profile(order: ["sport", "economy"]));
+        var before = Ids(await GetAsync(client, "/api/events"));
+        await MarkAsync(client, before[1]);
+
+        var all = (await GetAsync(client, "/api/events?includeRead=true"))!;
+
+        Assert.Equal(before, Ids(all));
+        Assert.Equal([false, true, false, false], all.AsArray().Select(e => (bool)e!["isRead"]!));
+    }
+
+    [Fact]
+    public async Task Read_event_comes_back_when_its_label_changes()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(client);
+        await MarkAsync(client, id);
+
+        await _app.Pipeline.ReviewAsync(Ct);   // the event becomes "confirmed"
+
+        var listed = Assert.Single((await GetAsync(client, "/api/events"))!.AsArray());
+        Assert.False((bool)listed!["isRead"]!);
+
+        await MarkAsync(client, id, "developing");   // a label the reader saw before it changed
+        Assert.Single((await GetAsync(client, "/api/events"))!.AsArray());
+
+        await MarkAsync(client, id, "confirmed");
+        Assert.Empty((await GetAsync(client, "/api/events"))!.AsArray());
+    }
+
+    [Fact]
+    public async Task Search_finds_read_events_too()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(client);
+        await MarkAsync(client, id);
+
+        var found = Assert.Single((await GetAsync(client, "/api/events?q=povod"))!.AsArray());
+
+        Assert.True((bool)found!["isRead"]!);
     }
 }

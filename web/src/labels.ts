@@ -19,6 +19,8 @@ export const CATEGORIES: Record<string, string> = {
   local: 'Z regionů',
 }
 
+export const categoryLabel = (category: string) => CATEGORIES[category] ?? 'Ostatní'
+
 /** `light` is how much of the moon is lit: how much of the story is settled. */
 export const VERDICTS: Record<Verdict | 'none', { label: string; hint: string; light: number; isWarning: boolean }> = {
   confirmed: { label: 'Potvrzeno', hint: 'Potvrzuje víc nezávislých zdrojů nebo primární zdroj.', light: 1, isWarning: false },

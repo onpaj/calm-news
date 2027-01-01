@@ -124,6 +124,17 @@ public class Invite
     public int Uses { get; set; }
 }
 
+/// <summary>
+/// The verdict is the label the reader saw, and the event counts as read only while it still has that label.
+/// </summary>
+public class EventRead
+{
+    public Guid ProfileId { get; set; }
+    public long ClusterId { get; set; }
+    public Verdict? Verdict { get; set; }
+    public DateTimeOffset ReadAt { get; set; }
+}
+
 public class Digest
 {
     public long Id { get; set; }

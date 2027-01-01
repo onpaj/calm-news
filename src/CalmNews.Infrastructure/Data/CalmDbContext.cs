@@ -18,6 +18,7 @@ public class CalmDbContext(DbContextOptions<CalmDbContext> options) : DbContext(
     public DbSet<ClusterReview> ClusterReviews => Set<ClusterReview>();
     public DbSet<Profile> Profiles => Set<Profile>();
     public DbSet<Invite> Invites => Set<Invite>();
+    public DbSet<EventRead> EventReads => Set<EventRead>();
     public DbSet<Digest> Digests => Set<Digest>();
     public DbSet<LlmUsageEntity> LlmUsage => Set<LlmUsageEntity>();
 
@@ -75,6 +76,14 @@ public class CalmDbContext(DbContextOptions<CalmDbContext> options) : DbContext(
 
         Json(model.Entity<Profile>().Property(p => p.Thresholds));
         model.Entity<Invite>().HasKey(i => i.Token);
+        model.Entity<EventRead>(read =>
+        {
+            read.ToTable("event_reads");
+            read.HasKey(r => new { r.ProfileId, r.ClusterId });
+            read.Property(r => r.Verdict).HasConversion<string>();
+            read.HasOne<Profile>().WithMany().HasForeignKey(r => r.ProfileId).OnDelete(DeleteBehavior.Cascade);
+            read.HasOne<Cluster>().WithMany().HasForeignKey(r => r.ClusterId).OnDelete(DeleteBehavior.Cascade);
+        });
         model.Entity<Digest>().HasIndex(d => new { d.ProfileId, d.Date }).IsUnique();
         model.Entity<LlmUsageEntity>(usage =>
         {

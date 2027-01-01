@@ -40,6 +40,19 @@ public class EventSummaryDto
     }
 }
 
+/// <summary>Apart from the summary, which MCP also returns and where read marks play no part.</summary>
+public class ListedEventDto : EventSummaryDto
+{
+    public bool IsRead { get; set; }
+
+    public static ListedEventDto From(Cluster c, bool isRead)
+    {
+        var dto = Fill(new ListedEventDto(), c);
+        dto.IsRead = isRead;
+        return dto;
+    }
+}
+
 public class EventDetailDto : EventSummaryDto
 {
     public ReviewDto? Review { get; set; }
@@ -94,6 +107,12 @@ public class ArticleDto
     public string Url { get; set; } = "";
     public string Source { get; set; } = "";
     public DateTimeOffset PublishedAt { get; set; }
+}
+
+public class ReadMarkDto
+{
+    /// <summary>The label on the card when the reader marked it; null when it had none.</summary>
+    public Verdict? Verdict { get; set; }
 }
 
 public class ProfileDto
