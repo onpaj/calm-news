@@ -84,9 +84,9 @@ Everything below is the author's call unless it restates a goal.
 
 - A preference is a whole-number **level** per keyword, from −6 to +6. No row means 0.
 - One action moves the level by 1 and stops at the limits.
-- An event's **topic level** is the average of the levels of those of its keywords the reader has a
-  preference for; 0 when there is none. Keywords of every article in the event count, kinds `topic`,
-  `person` and `org` only.
+- An event's **topic level** is `max(0, highest level) + min(0, lowest level)` over those of its
+  keywords the reader has a preference for; 0 when there is none. It stays between −6 and +6.
+  Keywords of every article in the event count, kinds `topic`, `person` and `org` only.
 - The **topic factor** is `1 + 0.05 × topic level`, so 0.70–1.30. The ends equal today's category
   choices "Méně" (0.7) and "Více" (1.3); one step is 5 %.
 - An event is shown when `significance × category weight × topic factor ≥ MinSignificance`, with
@@ -94,6 +94,11 @@ Everything below is the author's call unless it restates a goal.
 - **Important events ignore a negative topic level:** when the event's own significance is at least
   `ImportantFrom` (6.5), a topic factor below 1 counts as 1. Category weights, including "Skrýt",
   still apply to it.
+
+The owner changed this rule and the one under "Order" on 2027-01-01, after the final review: with the
+average used before, "less" could raise an event and "more" could hide it, because an action also adds
+the event's new keywords at ±1, and with important events ordered by `significance × topic factor`,
+three lifted events of 6.5 could push an 8.0 out of its section and the e-mail.
 
 With the default bar of 5: one "less" hides events of that topic below 5.3; six hide everything
 below 6.5; six "more" bring in events from 3.9 up.
@@ -105,18 +110,21 @@ first (ties alphabetically), at most 6. Places are left out: "Česko" or "Praha"
 beyond the story. These are the event's **topics**; the list API returns them with each event so
 that the web can name what an action will change.
 
-The average runs only over keywords that have a preference, so one learned keyword carries its full
-level to every event that has it. Two consequences are accepted: an event's level also counts
-preferences on its keywords outside those 6, learned from other events; and when an action returns a
-keyword to 0, that keyword leaves the average, so the event's level can move by more than one.
+Only the strongest preference in each direction counts, so one learned keyword carries its full level
+to every event that has it, unless a preference in the other direction offsets it. No action moves an
+event's level against what the reader asked: new keywords at ±1 do not weaken a stronger preference,
+and a keyword that returns to 0 makes no jump. Two consequences are accepted. An event's level also
+counts preferences on its keywords outside those 6, learned from other events, so an action can leave
+the level as it is. And where preferences in both directions meet, one action can move it by two.
 
 ### Order
 
 Lists are ordered in two groups: important events (significance of 6.5 or more) first, then the
-rest; inside a group by `significance × topic factor` (today: by significance alone, which already
-puts important events first). The factor here is the same one as above, so a negative level does not
-lower an important event. Without the factor, "more" could never lift an event into the 3 shown per
-category; without the two groups, a lifted minor event could push an important one out of them.
+rest. Important events are ordered by significance alone, so topic levels never reorder them; the
+rest by `significance × topic factor`. In both groups the latest event comes first among equals.
+(Before this feature the whole list was ordered by significance alone.) Without the factor, "more"
+could never lift a minor event into the 3 shown per category; without the two groups, a lifted minor
+event could push an important one out of them.
 Category weights keep deciding only what is shown, not the order, as today.
 
 ### Data
@@ -190,13 +198,15 @@ learned, one sentence explains how to teach the overview.
 
 ### Tests
 
-Unit: the topic factor (average, limits, no match, places ignored), the important-event rule, the
-order. Integration: the action endpoint (levels move, limits hold, concurrent actions both count,
-unknown event and direction), the list (hidden after enough "less", shown after enough "more",
-important event stays, `topics` present), the digest respects preferences, forgetting one and all,
-deleting a profile removes its preferences. Web: the actions through the button and through the
-swipe, the confirmation line and "Zpět", the failure message, the Settings section. The Playwright
-reader flow gains one "less" action.
+Unit: the topic level (preferences in both directions, in one, no match), no action moving it
+against the reader, the topic factor and its limits, the important-event rule, the order.
+Integration: the action endpoint (levels move, limits hold, concurrent actions both count, unknown
+event and direction), the list (hidden after enough "less", shown after enough "more", important
+event stays, "less" on an event with new keywords does not raise it, lifted important events do not
+overtake a more important one, places ignored, `topics` present), the digest respects preferences,
+forgetting one and all, deleting a profile removes its preferences. Web: the actions through the
+button and through the swipe, the confirmation line and "Zpět", the failure message, the Settings
+section. The Playwright reader flow gains one "less" action.
 
 ## Calls made while writing
 
@@ -204,10 +214,10 @@ reader flow gains one "less" action.
 - 6.5 (`ImportantFrom`) is the line for "important news is still shown".
 - Places never become topics.
 - An action moves at most 6 keywords of the event.
-- The order of lists follows the topic factor but not the category weight, and important events
-  stay ahead of the rest.
-- The average over keywords with a preference, and the small irregularities it brings (see "Which
-  keywords an action moves").
+- The order of lists does not follow the category weight. Important events stay ahead of the rest,
+  by significance alone (the owner's decision); the rest follow the topic factor.
+- The two accepted consequences of the topic level (see "Which keywords an action moves"). The rule
+  itself is the owner's decision.
 - "Zpět" is the opposite action, not an exact restore.
 - The action does not mark the event as read and does not remove it from the list.
 - A confirmation line with "Zpět" after each action, although the read-events design has no undo:
