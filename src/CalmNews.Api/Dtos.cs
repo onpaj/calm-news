@@ -126,6 +126,12 @@ public class ProfileDto
     public Guid AccessKey { get; set; }
 }
 
+public class PreferenceDto
+{
+    /// <summary>"more" or "less".</summary>
+    public string Direction { get; set; } = "";
+}
+
 public class CreateInviteDto
 {
     public string Note { get; set; } = "";

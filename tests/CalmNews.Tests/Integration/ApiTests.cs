@@ -51,6 +51,30 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
 
     private static long[] Ids(JsonNode? list) => [.. list!.AsArray().Select(e => (long)e!["id"]!)];
 
+    private static Task<HttpResponseMessage> PreferAsync(HttpClient client, long id, string direction) =>
+        client.PostAsJsonAsync($"/api/events/{id}/preference", new { direction }, Ct);
+
+    /// <summary>Sends the action and returns the topics of the answer.</summary>
+    private static async Task<(string Keyword, int Level)[]> MovedAsync(HttpClient client, long id, string direction)
+    {
+        var response = await PreferAsync(client, id, direction);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return Topics(await response.Content.ReadFromJsonAsync<JsonNode>(Ct));
+    }
+
+    private static (string Keyword, int Level)[] Topics(JsonNode? answer) =>
+        [.. answer!.AsArray().Select(t => ((string)t!["keyword"]!, (int)t["level"]!))];
+
+    private static async Task<(string Keyword, int Level)[]> LearnedAsync(HttpClient client) =>
+        Topics(await GetAsync(client, "/api/profile/topics"));
+
+    private static async Task<long> FirstEventAsync(HttpClient client) => (long)(await GetAsync(client, "/api/events"))![0]!["id"]!;
+
+    private static async Task<long> EventAsync(HttpClient client, string title) => (long)(await GetAsync(client, "/api/events"))!.AsArray()
+        .Single(e => (string?)e!["title"] == $"Věcně: {title}")!["id"]!;
+
+    private Task<List<TopicPreference>> StoredAsync() => _app.QueryAsync(db => db.TopicPreferences.AsNoTracking().ToListAsync(Ct));
+
     [Theory]
     [InlineData("/api/events")]
     [InlineData("/api/events/1")]
@@ -285,6 +309,175 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
         var (_, top) = await McpAsync(client, "tools/call", new { name = "top_events", arguments = new { } });
         Assert.Contains("Povodn", top);
         Assert.DoesNotContain("Drobnost", top);
+    }
+
+    [Fact]
+    public async Task More_and_less_move_the_levels_of_the_events_topics()
+    {
+        await PublishAsync();
+        var (client, key) = await ReaderAsync();
+        var id = await FirstEventAsync(client);
+
+        await MovedAsync(client, id, "less");
+        _app.World.Now = _app.World.Now.AddMinutes(1);
+        Assert.Equal([("rozpočet", -2)], await MovedAsync(client, id, "less"));
+
+        var row = Assert.Single(await StoredAsync());
+        Assert.Equal((Guid.Parse(key), "rozpočet", -2, _app.World.Now), (row.ProfileId, row.Keyword, row.Level, row.UpdatedAt));
+
+        await MovedAsync(client, id, "more");
+        Assert.Equal([("rozpočet", 0)], await MovedAsync(client, id, "more"));
+        Assert.Empty(await StoredAsync());
+    }
+
+    [Theory]
+    [InlineData("less", -6)]
+    [InlineData("more", 6)]
+    public async Task Levels_stop_at_the_limits(string direction, int limit)
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventAsync(client);
+
+        for (var i = 0; i < 8; i++) await MovedAsync(client, id, direction);
+
+        Assert.Equal(limit, Assert.Single(await StoredAsync()).Level);
+    }
+
+    [Fact]
+    public async Task Actions_at_the_same_moment_all_count()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventAsync(client);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => PreferAsync(client, id, "less")));
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        Assert.Equal(-4, Assert.Single(await StoredAsync()).Level);
+    }
+
+    [Fact]
+    public async Task Unknown_event_or_direction_is_refused()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventAsync(client);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await PreferAsync(client, 999999, "less")).StatusCode);
+        foreach (var direction in new[] { "sideways", "" })
+        {
+            var response = await PreferAsync(client, id, direction);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal("Neznámý směr.", await response.Content.ReadFromJsonAsync<string>(Ct));
+        }
+
+        Assert.Empty(await StoredAsync());
+    }
+
+    [Fact]
+    public async Task Event_without_significance_cannot_be_preferred()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventAsync(client);
+        await _app.QueryAsync(db => db.Clusters.Where(c => c.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Significance, (double?)null), Ct));
+
+        Assert.Equal(HttpStatusCode.NotFound, (await PreferAsync(client, id, "less")).StatusCode);
+        Assert.Empty(await StoredAsync());
+    }
+
+    [Fact]
+    public async Task Topics_of_an_event_are_ordered_by_the_number_of_articles_carrying_them()
+    {
+        _app.World.Publish("ct24", "Přestup", 0, keywords: [("hokej", "topic"), ("sparta praha", "org")]);
+        _app.World.Publish("novinky", "Posila", 0.1, keywords: [("sparta praha", "org")]);
+        await _app.Pipeline.CollectAsync(Ct);
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventAsync(client);
+        Assert.Equal(2, (int)(await GetAsync(client, $"/api/events/{id}"))!["articleCount"]!);
+
+        Assert.Equal([("sparta praha", 1), ("hokej", 1)], await MovedAsync(client, id, "more"));
+    }
+
+    [Fact]
+    public async Task Places_are_never_learned()
+    {
+        _app.World.Publish("ct24", "Doprava", 0, keywords: [("Praha", "place"), ("doprava", "topic")]);
+        _app.World.Publish("novinky", "Brno", 1.5, keywords: [("Brno", "place")]);
+        await _app.Pipeline.CollectAsync(Ct);
+        var (client, _) = await ReaderAsync();
+
+        Assert.Equal([("doprava", -1)], await MovedAsync(client, await EventAsync(client, "Doprava"), "less"));
+        Assert.Empty(await MovedAsync(client, await EventAsync(client, "Brno"), "less"));
+
+        Assert.Equal("doprava", Assert.Single(await StoredAsync()).Keyword);
+    }
+
+    [Fact]
+    public async Task Reader_sees_and_forgets_what_was_learned()
+    {
+        _app.World.Publish("ct24", "Přestup", 0, keywords: [("sparta praha", "org"), ("hokej", "topic")]);
+        _app.World.Publish("novinky", "Daně", 1.5, keywords: [("daně & odvody", "topic")]);
+        await _app.Pipeline.CollectAsync(Ct);
+        var (client, _) = await ReaderAsync();
+        var transfer = await EventAsync(client, "Přestup");
+        await MovedAsync(client, transfer, "less");
+        await MovedAsync(client, transfer, "less");
+        await MovedAsync(client, await EventAsync(client, "Daně"), "more");
+
+        Assert.Equal([("hokej", -2), ("sparta praha", -2), ("daně & odvody", 1)], await LearnedAsync(client));
+
+        var one = $"/api/profile/topics?keyword={Uri.EscapeDataString("daně & odvody")}";
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(one, Ct)).StatusCode);
+        Assert.Equal([("hokej", -2), ("sparta praha", -2)], await LearnedAsync(client));
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(one, Ct)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync("/api/profile/topics", Ct)).StatusCode);
+        Assert.Empty(await LearnedAsync(client));
+    }
+
+    [Fact]
+    public async Task Saving_the_profile_keeps_what_was_learned()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        await MovedAsync(client, await FirstEventAsync(client), "less");
+
+        (await client.PutAsJsonAsync("/api/profile", Profile(min: 4), Ct)).EnsureSuccessStatusCode();
+
+        Assert.Equal([("rozpočet", -1)], await LearnedAsync(client));
+    }
+
+    [Fact]
+    public async Task Preferences_belong_to_one_reader_and_go_with_the_profile()
+    {
+        await PublishAsync();
+        var (first, _) = await ReaderAsync();
+        var (second, _) = await ReaderAsync();
+        await MovedAsync(first, await FirstEventAsync(first), "less");
+
+        Assert.Empty(await LearnedAsync(second));
+        (await second.DeleteAsync("/api/profile/topics", Ct)).EnsureSuccessStatusCode();
+        Assert.Single(await StoredAsync());
+
+        (await first.DeleteAsync("/api/profile", Ct)).EnsureSuccessStatusCode();
+        Assert.Empty(await StoredAsync());
+    }
+
+    [Theory]
+    [InlineData("POST", "/api/events/1/preference")]
+    [InlineData("GET", "/api/profile/topics")]
+    [InlineData("DELETE", "/api/profile/topics")]
+    public async Task Preferences_are_closed_without_access(string method, string url)
+    {
+        using var request = new HttpRequestMessage(new HttpMethod(method), url)
+        {
+            Content = method == "POST" ? JsonContent.Create(new { direction = "less" }) : null,
+        };
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _app.CreateClient().SendAsync(request, Ct)).StatusCode);
     }
 
     [Fact]

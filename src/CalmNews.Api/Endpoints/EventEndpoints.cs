@@ -23,6 +23,7 @@ public static class EventEndpoints
         events.MapGet("/{id:long}", DetailAsync);
         events.MapPut("/{id:long}/read", MarkReadAsync);
         events.MapDelete("/{id:long}/read", UnmarkReadAsync);
+        events.MapPost("/{id:long}/preference", PreferAsync);
         app.MapGet("/feed.xml", FeedAsync);
     }
 
@@ -57,6 +58,16 @@ public static class EventEndpoints
     {
         var events = (await query.FindSectionsAsync(filter, new HashSet<long>(), ct)).SelectMany(s => s.Events);
         return [.. limit is { } max ? events.Take(Math.Clamp(max, 1, MaxEvents)) : events];
+    }
+
+    private static async Task<IResult> PreferAsync(
+        long id, PreferenceDto dto, HttpContext http, TopicStore topics, TimeProvider time, CancellationToken ct)
+    {
+        int? delta = dto.Direction switch { "more" => 1, "less" => -1, _ => null };
+        if (delta is null) return Results.BadRequest("Neznámý směr.");
+
+        var moved = await topics.MoveAsync(http.CurrentProfile().Id, id, delta.Value, time.GetUtcNow(), ct);
+        return moved is null ? Results.NotFound() : Results.Ok(moved);
     }
 
     private static async Task<IResult> DetailAsync(long id, CalmDbContext db, CancellationToken ct) =>

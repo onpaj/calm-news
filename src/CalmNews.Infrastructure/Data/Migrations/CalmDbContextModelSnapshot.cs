@@ -549,6 +549,30 @@ namespace CalmNews.Infrastructure.Data.Migrations
                     b.ToTable("sources", (string)null);
                 });
 
+            modelBuilder.Entity("CalmNews.Infrastructure.Data.TopicPreference", b =>
+                {
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("profile_id");
+
+                    b.Property<string>("Keyword")
+                        .HasColumnType("text")
+                        .HasColumnName("keyword");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("integer")
+                        .HasColumnName("level");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("ProfileId", "Keyword")
+                        .HasName("pk_topic_preferences");
+
+                    b.ToTable("topic_preferences", (string)null);
+                });
+
             modelBuilder.Entity("CalmNews.Infrastructure.Data.ArticleEntity", b =>
                 {
                     b.HasOne("CalmNews.Infrastructure.Data.Cluster", "Cluster")
@@ -626,6 +650,16 @@ namespace CalmNews.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_event_reads_profiles_profile_id");
+                });
+
+            modelBuilder.Entity("CalmNews.Infrastructure.Data.TopicPreference", b =>
+                {
+                    b.HasOne("CalmNews.Infrastructure.Data.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_topic_preferences_profiles_profile_id");
                 });
 
             modelBuilder.Entity("CalmNews.Infrastructure.Data.ArticleEntity", b =>
