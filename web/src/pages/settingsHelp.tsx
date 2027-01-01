@@ -1,4 +1,4 @@
-// The numbers here describe Thresholds.cs, TriagePrompt.cs and EventQuery.cs. Change them together.
+// The numbers here describe Thresholds.cs, TriagePrompt.cs, CategorySections.cs and DigestStep.cs. Change them together.
 
 export const SIGNIFICANCE_HELP = (
   <>
@@ -37,6 +37,7 @@ export const NEGATIVITY_HELP = (
 
 export const CATEGORIES_HELP = (
   <>
+    <p>Šipkami určíš, v jakém pořadí kategorie v přehledu a v e-mailu půjdou za sebou.</p>
     <p>Jak snadno se do přehledu dostanou události z dané kategorie. Rozhoduje hlavní kategorie události.</p>
     <ul>
       <li>Skrýt = neukáže se nic, ani zásadní události</li>
@@ -51,7 +52,7 @@ export const CATEGORIES_HELP = (
 
 export const DIGEST_HELP = (
   <>
-    <p>Jednou denně ti přijde nejvýš 10 událostí, o kterých se psalo za posledních 24 hodin a které prošly nastavením nahoře. Nejvýznamnější jsou první.</p>
+    <p>Jednou denně ti přijdou nejvýš 3 události z každé kategorie, o kterých se psalo za posledních 24 hodin a které prošly nastavením nahoře. Kategorie jdou v pořadí, které máš nastavené. Uvnitř kategorie jsou nejvýznamnější první.</p>
     <p>E-mail odejde po zvolené hodině pražského času. Co už ti jednou přišlo, znovu se neposílá, a když není co poslat, nepřijde nic.</p>
   </>
 )

@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { App } from './App'
 import type { EventDetail, Profile } from './api'
+import { CATEGORIES } from './labels'
 
 const event: EventDetail = {
   id: 7, title: 'Vláda schválila rozpočet', summary: 'Shrnutí.', category: 'economy', significance: 7, sourceCount: 3, articleCount: 4,
@@ -92,12 +93,45 @@ test('settings save the changed category and show server validation', async () =
   expect(sent.thresholds.categories).toEqual({ sport: 0 })
 })
 
+test('settings move a category up and save the order', async () => {
+  const fetchMock = open('/nastaveni', { 'GET /api/profile': [200, profile], 'PUT /api/profile': [200, profile] })
+  const up = await screen.findByRole('button', { name: 'Posunout Sport výš' })
+  await userEvent.click(up)
+  await userEvent.click(up)
+  await userEvent.click(screen.getByRole('button', { name: 'Uložit nastavení' }))
+  await screen.findByText('Uloženo.')
+
+  const { thresholds } = JSON.parse(fetchMock.mock.calls.at(-1)![1]!.body as string) as Profile
+  const original = Object.keys(CATEGORIES)
+  expect(thresholds.categoryOrder.indexOf('sport')).toBe(original.indexOf('sport') - 2)
+  expect(thresholds.categoryOrder.toSorted()).toEqual(original.toSorted())
+})
+
+test('first category cannot go up and the last cannot go down', async () => {
+  open('/nastaveni', { 'GET /api/profile': [200, profile] })
+  const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
+  await screen.findByText('Kategorie')
+  expect(button('Posunout Domácí politika výš').disabled).toBe(true)
+  expect(button('Posunout Domácí politika níž').disabled).toBe(false)
+  expect(button('Posunout Z regionů níž').disabled).toBe(true)
+  expect(button('Posunout Z regionů výš').disabled).toBe(false)
+})
+
+test('hidden category stays in the list and can be moved', async () => {
+  const hidden = { ...profile, thresholds: { ...profile.thresholds, categories: { sport: 0 }, categoryOrder: ['economy', 'sport'] } }
+  open('/nastaveni', { 'GET /api/profile': [200, hidden] })
+  await userEvent.click(await screen.findByRole('button', { name: 'Posunout Sport výš' }))
+
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Posunout Sport výš' }).disabled).toBe(true)
+  expect(screen.getByLabelText<HTMLSelectElement>('Sport').value).toBe('0')
+})
+
 test.each([
   ['Nejnižší významnost', /2 = běžná nehoda/],
   ['Nejvyšší míra senzace', /5 = zjevné přikrášlení/],
   ['Nejvyšší míra negativity', /6,5 a víc/],
   ['Kategorie', /Méně“ totéž co „Skrýt/],
-  ['Denní přehled e-mailem', /nejvýš 10 událostí/],
+  ['Denní přehled e-mailem', /nejvýš 3 události z každé kategorie/],
 ])('settings explain %s on request', async (topic, explanation) => {
   // Arrange
   open('/nastaveni', { 'GET /api/profile': [200, profile] })

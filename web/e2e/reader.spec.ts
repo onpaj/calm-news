@@ -1,6 +1,11 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 const ADMIN_KEY = process.env.E2E_ADMIN_KEY ?? 'e2e'
+
+/** Names of the categories in Settings, from the top. */
+const rowLabels = async (page: Page) =>
+  (await page.getByRole('button', { name: /^Posunout .* výš$/ }).evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')!)))
+    .map((name) => name.replace(/^Posunout | výš$/g, ''))
 
 test('reader accepts an invitation, changes settings and comes back from another device', async ({ page, request, browser }, info) => {
   const invite = (await (await request.post('/api/admin/invites', { headers: { 'X-Admin-Key': ADMIN_KEY }, data: { note: 'e2e' } })).json()) as { token: string }
@@ -24,7 +29,10 @@ test('reader accepts an invitation, changes settings and comes back from another
   }
 
   await page.getByRole('link', { name: 'Nastavení' }).click()
-  await page.getByLabel('Sport').selectOption('Skrýt')
+  await page.getByRole('combobox', { name: 'Sport' }).selectOption('Skrýt')
+  await page.getByRole('button', { name: 'Posunout Sport výš' }).click()
+  const order = await rowLabels(page)
+  expect(order.indexOf('Sport')).toBe(order.indexOf('Kultura') - 1)
   await page.getByRole('button', { name: 'Uložit nastavení' }).click()
   await expect(page.getByText('Uloženo.')).toBeVisible()
   await page.getByRole('button', { name: 'Ukázat odkazy' }).click()
@@ -36,7 +44,8 @@ test('reader accepts an invitation, changes settings and comes back from another
   await phone.getByRole('button', { name: 'Otevřít přehled' }).click()
   await expect(phone).toHaveURL('/')
   await phone.getByRole('link', { name: 'Nastavení' }).click()
-  await expect(phone.getByLabel('Sport')).toHaveValue('0')
+  await expect(phone.getByRole('combobox', { name: 'Sport' })).toHaveValue('0')
+  expect(await rowLabels(phone)).toEqual(order)
 
   const width = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(width).toBeLessThanOrEqual(0)
