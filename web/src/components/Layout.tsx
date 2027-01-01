@@ -25,7 +25,9 @@ export function Layout({ children }: { children: ReactNode }) {
         </nav>
       </header>
       <main>{children}</main>
-      <footer className="mt-16 text-center text-xs text-slate">{`calm-news ${__APP_VERSION__}`}</footer>
+      <footer className="mt-16 text-center text-xs text-slate" style={{ viewTransitionName: 'version' }}>
+        {`calm-news ${__APP_VERSION__}`}
+      </footer>
     </div>
   )
 }
