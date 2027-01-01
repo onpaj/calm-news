@@ -21,7 +21,20 @@ test('reader accepts an invitation, changes settings and comes back from another
   await page.screenshot({ path: info.outputPath('prehled.png'), fullPage: true })
 
   const first = page.getByRole('article').first()
+  let hasAskedForLess = false
   if (await first.isVisible()) {
+    // An event without topics has no such button.
+    const ask = first.getByRole('button', { name: 'Více nebo méně takových' })
+    if (await ask.isVisible()) {
+      await ask.click()
+      // The strip with the choices lies beside the article, not inside it.
+      await page.getByRole('button', { name: 'Méně takových', exact: true }).click()
+      await expect(first.getByText(/Příště méně:/)).toBeVisible()
+      // The strip slides shut.
+      await page.waitForTimeout(700)
+      await page.screenshot({ path: info.outputPath('mene.png'), fullPage: true })
+      hasAskedForLess = true
+    }
     await first.getByRole('link').click()
     await expect(page.getByText('Kdo o tom píše')).toBeVisible()
     await page.waitForTimeout(700)
@@ -47,6 +60,10 @@ test('reader accepts an invitation, changes settings and comes back from another
   expect(order.indexOf('Sport')).toBe(order.indexOf('Kultura') - 1)
   await page.getByRole('button', { name: 'Uložit nastavení' }).click()
   await expect(page.getByText('Uloženo.')).toBeVisible()
+  if (hasAskedForLess) {
+    const learned = page.getByRole('group', { name: 'Co se přehled naučil' })
+    await expect(learned.getByRole('button', { name: /^Zapomenout (?!vše)/ }).first()).toBeVisible()
+  }
   await page.getByRole('button', { name: 'Ukázat odkazy' }).click()
   await page.screenshot({ path: info.outputPath('nastaveni.png'), fullPage: true })
   const link = (await page.getByText(/\/profil#/).textContent())!
