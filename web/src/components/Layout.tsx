@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Link, NavLink } from 'react-router'
+import { Link, NavLink, Outlet } from 'react-router'
 import type { ApiError } from '../api'
 import { UpdateBar } from './UpdateBar'
 
@@ -11,7 +11,7 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 
 export function Layout({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto max-w-2xl px-5 pb-20 sm:px-8">
+    <div className="mx-auto max-w-2xl px-5 pb-20 sm:px-8 lg:max-w-[67rem]">
       <UpdateBar />
       <header className="flex items-baseline justify-between py-6 text-sm">
         <Link to="/" className="py-2 font-serif text-lg">
@@ -30,6 +30,15 @@ export function Layout({ children }: { children: ReactNode }) {
       <footer className="mt-16 text-center text-xs text-slate" style={{ viewTransitionName: 'version' }}>
         {`calm-news ${__APP_VERSION__}`}
       </footer>
+    </div>
+  )
+}
+
+/** Pages for reading and forms, which do not use the whole width on desktop. */
+export function NarrowPage() {
+  return (
+    <div className="mx-auto lg:max-w-[38rem]">
+      <Outlet />
     </div>
   )
 }

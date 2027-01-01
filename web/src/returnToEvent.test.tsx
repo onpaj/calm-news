@@ -56,7 +56,7 @@ async function openEvent(title = event.title) {
 }
 
 const backAboveTitle = () => userEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'Přehled' }))
-const backInHeader = () => userEvent.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Přehled' }))
+const backInHeader = () => userEvent.click(within(screen.getByRole('banner')).getByRole('link', { name: 'Přehled' }))
 
 beforeEach(() => {
   vi.stubGlobal('scrollTo', scrollTo)

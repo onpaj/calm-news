@@ -1,7 +1,7 @@
 # A roomier overview on desktop, with a list of categories — design
 
 Date: 2027-01-01. Status: the owner chose the direction (one roomier column plus a category list on
-the left). The details below have not been approved as a written design.
+the left), saw the proposals below and handed the remaining decisions to the author.
 
 ## Goal
 
@@ -48,14 +48,29 @@ Sport    | Summary…      [     ]
 - The news stays in one column, which is roomier than today.
 - A list of categories to jump to is on its left.
 
-Proposed by the author in the conversation. The owner picked the column without commenting on these:
+The rest was settled by the author, with the owner's permission. It applies from a window width of
+1024 px (`lg`); below that, phones included, everything stays as it is.
 
-- The column is about 800 px wide, with larger photos and more space between events.
-- The category list stays in view while scrolling and highlights the section being read.
-- It follows the reader's own category order and contains only categories with events on the page.
-- It is hidden when a search or a category filter is active, because there are no sections then.
-- Phones stay as they are.
-- The event detail and Nastavení keep their current width, since they are for reading and forms.
+- **News:** the column is up to 800 px wide, with more space between events and sections. The date and
+  the search are in the same column.
+- **Photos:** thumbnails are 192 px wide. iROZHLAS photos (160 px) are enlarged by a fifth, which is
+  accepted; 160 px thumbnails would avoid it for little gain.
+- **Category list:** 160 px wide, 48 px from the news. It starts beside the first section, stays in view while
+  scrolling and highlights the section being read. It follows the order of the sections, so the
+  reader's own, and contains only categories with events on the page. When it is taller than the
+  window, it scrolls by itself.
+- **Search or category filter:** the list is hidden, the news stays in place.
+- **A section that disappears** because its last event was marked as read leaves the list too.
+- **A jump** scrolls at once, without animation, and moves the focus to the heading of the section. It
+  does not touch the URL or the history, so the return to an event works as before. Back does not
+  undo a jump.
+- **The highlighted section** is the last one that has reached the top of the window; at the end of the page
+  it is the last one. After a jump it is the chosen one until the reader scrolls, because a short section
+  near the end cannot reach the top.
+- **The entrance of events** is staggered only for the first few, on all widths. Otherwise an early jump would land on
+  a section that is still empty.
+- **Header and footer** are as wide as the overview on every page, so the navigation does not shift.
+- **The event detail, Nastavení and other pages** keep their content 608 px wide, in the middle.
 
 ## Decisions
 
@@ -70,6 +85,10 @@ Proposed by the author in the conversation. The owner picked the column without 
 - **Two columns of events inside each section.** Much less scrolling, but it feels more like a news
   portal, and sections with one or three events leave gaps.
 
+- **A header that follows the width of each page.** It would shift when an event is opened.
+- **A header with today's width.** It would line up with nothing on the overview.
+- **Jumping through a URL hash.** It creates a history entry, which the return to an event would not match.
+
 ## Constraints
 
 - Everything public in the repository is in English; texts of the web app are in Czech (`CLAUDE.md`).
@@ -82,22 +101,3 @@ Proposed by the author in the conversation. The owner picked the column without 
   below it. The return to an event compensates for that (`top` in `overviewMemory.ts`); the category
   list and its jumps must work with the bar too.
 - The unmerged local branch `feature/topic-preferences` changes `EventItem.tsx` and `Layout.tsx`.
-
-## Open questions
-
-All raised by the author; the owner has not decided them:
-
-- Do the proposed points under Design match what the owner wants?
-- From which window width the list appears. Proposal: from about 1024 px (`lg`), with today's layout
-  below it.
-- The exact column width, photo size and spacing. Proposal: thumbnails of about 192 px, checked
-  against the small sources above.
-- Whether the header and footer line up with the wider overview or keep today's width. Changing the
-  header's width between pages would make it shift.
-- What the list does when a section disappears because its last event was marked as read. Proposal:
-  the category leaves the list together with the section.
-
-## Next step
-
-Confirm the proposed points and the open questions with the owner, update this document, then write
-the implementation plan in `docs/superpowers/plans/`.
