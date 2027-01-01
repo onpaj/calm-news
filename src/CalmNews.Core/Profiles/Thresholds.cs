@@ -21,6 +21,9 @@ public record Thresholds
     /// <summary>Multiplies significance by main category. Zero hides the category, a missing one counts as 1.</summary>
     public Dictionary<string, double> Categories { get; init; } = [];
 
+    /// <summary>Category keys in the order of the reader's sections. Missing ones follow in the default order.</summary>
+    public List<string> CategoryOrder { get; init; } = [];
+
     public bool Accepts(EventFacts facts)
     {
         var main = facts.Categories.Count == 0 ? "" : facts.Categories.MaxBy(c => c.Value).Key;
@@ -38,5 +41,7 @@ public record Thresholds
             .Select(x => $"{x.Item1} musí být 0–{MaxScale}."),
         .. Categories.Where(c => !TriageCategories.All.Contains(c.Key)).Select(c => $"Neznámá kategorie {c.Key}."),
         .. Categories.Where(c => c.Value is not (>= 0 and <= MaxCategoryWeight)).Select(c => $"Váha {c.Key} musí být 0–{MaxCategoryWeight}."),
+        .. CategoryOrder.Where(c => !TriageCategories.All.Contains(c)).Select(c => $"Neznámá kategorie {c}."),
+        .. CategoryOrder.GroupBy(c => c).Where(g => g.Count() > 1).Select(g => $"Kategorie {g.Key} je v pořadí víckrát."),
     ];
 }

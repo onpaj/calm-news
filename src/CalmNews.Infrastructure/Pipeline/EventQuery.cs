@@ -10,8 +10,6 @@ public record EventFilter(DateTimeOffset From, DateTimeOffset To, Thresholds Thr
 /// <summary>Events as readers see them. The web, the e-mail, RSS and MCP all ask here, so they agree with each other.</summary>
 public class EventQuery(CalmDbContext db)
 {
-    public const int MaxDigestEvents = 10;
-
     public async Task<IReadOnlyList<Cluster>> FindAsync(EventFilter filter, int limit, CancellationToken ct)
     {
         var (from, to) = (filter.From.ToUniversalTime(), filter.To.ToUniversalTime());
@@ -31,6 +29,16 @@ public class EventQuery(CalmDbContext db)
             .Where(c => filter.Category is null || MainCategory(c) == filter.Category)
             .Take(limit)];
     }
+
+    /// <summary>Events that pass the filter and are not in <paramref name="excluded"/>, as sections in the reader's order.</summary>
+    public async Task<IReadOnlyList<CategorySection<Cluster>>> FindSectionsAsync(EventFilter filter, IReadOnlySet<long> excluded, CancellationToken ct) =>
+        Sections((await FindAsync(filter, int.MaxValue, ct)).Where(c => !excluded.Contains(c.Id)), filter.Thresholds.CategoryOrder);
+
+    /// <summary>Groups events already chosen, for example those of a stored digest.</summary>
+    public static IReadOnlyList<CategorySection<Cluster>> Sections(
+        IEnumerable<Cluster> events, IReadOnlyList<string> order, int perCategory = CategorySections.MaxPerCategory) =>
+        CategorySections.Group(
+            events.OrderByDescending(c => c.Significance).ThenByDescending(c => c.LastArticleAt), MainCategory, order, perCategory);
 
     /// <summary>What a list shows. Without the centroid, which is most of the row and would be read for every event of the period.</summary>
     private static readonly Expression<Func<Cluster, Cluster>> Listed = c => new Cluster

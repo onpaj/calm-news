@@ -8,7 +8,7 @@ A news digest without sensationalism. The application continuously downloads the
 
 Success means:
 
-- The daily digest has 5–10 events and takes at most 5 minutes to read.
+- The daily digest has up to 3 events per category, typically 10–20 in total, and takes at most 5 minutes to read.
 - No event is repeated in the digest.
 - Each event shows how many sources confirm it and what is only a claim.
 - It runs for a week without manual intervention.
@@ -74,7 +74,7 @@ Tables in PostgreSQL, migrations through EF Core. Vectors have 512 dimensions (s
 | `keywords` + `article_keywords` | `keyword` (lemma, lower case), `kind` (`topic`, `person`, `org`, `place`) | For filtering and for queries through MCP. |
 | `clusters` | `id`, `first_seen_at`, `last_article_at`, `article_count`, `source_count`, `significance`, `sensationalism`, `negativity`, `categories jsonb`, `neutral_title`, `review_status`, `review_count`, `centroid vector(512)` | Aggregates are recalculated whenever an article is added. |
 | `cluster_reviews` | `id`, `cluster_id`, `verdict`, `summary`, `context`, `claims jsonb`, `sources jsonb`, `primary_source_url`, `hype_score`, `confidence`, `unknowns`, `model`, `prompt_version`, `created_at`, `input_tokens`, `output_tokens`, `search_count` | The history of reviews is kept; the last one applies. |
-| `profiles` | `id` (random UUID), `name`, `thresholds jsonb`, `digest_email`, `digest_hour`, `created_at` | `thresholds` holds the thresholds by category and the global minimum significance. |
+| `profiles` | `id` (random UUID), `name`, `thresholds jsonb`, `digest_email`, `digest_hour`, `created_at` | `thresholds` holds the thresholds by category, the global minimum significance and the reader's order of categories. |
 | `invites` | `token`, `note`, `created_at`, `revoked_at` | Invitation links. |
 | `digests` | `id`, `profile_id`, `date`, `cluster_ids`, `sent_at` | Prevents sending twice and repeating events. |
 | `llm_usage` | `day`, `stage`, `model`, `calls`, `input_tokens`, `output_tokens`, `searches` | The basis for the daily budget and cost tracking. |
@@ -176,7 +176,7 @@ Two technical matters the implementation takes into account:
 
 ### 5.7 Delivery
 
-- **Daily digest by e-mail** at the hour from the profile (default 7:00 Europe/Prague). It contains at most 10 events of the last 24 hours that pass the thresholds of the profile and have not been in any digest yet. Ordered by significance.
+- **Daily digest by e-mail** at the hour from the profile (default 7:00 Europe/Prague). It has a section per category, in the order from the profile, with at most 3 events each: the most significant ones of the last 24 hours that pass the thresholds of the profile and have not been in any digest yet.
 - **Web/PWA**: a list of events with a filter by categories and thresholds, and the detail of an event with the verdict, claims and links to all sources.
 - **RSS output** `/feed.xml?profile=…` with the same content as the digest, for feed readers.
 - **MCP server** (phase 5): the tools `search_events`, `get_event`, `top_events` over the same database.
@@ -191,7 +191,7 @@ Size estimate: about 1,000–1,500 articles a day, so up to 45,000 rows in the 3
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/events?from&to&categories&minSignificance&maxSensationalism&q` | A list of events; the thresholds from the profile can be overridden by parameters. |
+| GET | `/api/events?from&to&categories&minSignificance&maxSensationalism&q` | A list of events; the thresholds from the profile can be overridden by parameters. Without a category and `q` it is ordered by category sections, at most 3 events each; otherwise by significance. |
 | GET | `/api/events/{id}` | Detail: review, claims, articles, sources. |
 | GET / PUT | `/api/profile` | Thresholds and digest settings. |
 | POST | `/api/invites/{token}/accept` | Creates a profile and sets a cookie. |
@@ -207,9 +207,9 @@ React + Vite + Tailwind, an installable PWA with an offline cache of the last lo
 
 Screens:
 
-1. **Digest**: today's events as cards (neutral title, one sentence, verification label, number of sources, category).
+1. **Digest**: today's events in sections by category, in the reader's order, as cards (neutral title, one sentence, verification label, number of sources).
 2. **Event detail**: summary, claims with their status, context, what is not known, a list of source articles with the original headlines.
-3. **Settings**: a slider for the minimum significance, the maximum sensationalism, weighting or switching off individual categories, the e-mail and hour of the digest.
+3. **Settings**: a slider for the minimum significance, the maximum sensationalism, weighting or switching off individual categories, the order of categories, the e-mail and hour of the digest.
 
 The list is finite on purpose. No endless scrolling and no notification for every new story.
 
@@ -254,7 +254,7 @@ Triage of 369 articles and 15 reviews by each model over the same events:
 | Review | Opus 5.6 | 58,760 / 3,306, 3.9 searches | 0.34 USD | ~255 USD at 25 a day, **~102 USD at 10 a day** |
 | Review | Sonnet 5.6 | 78,470 / 3,955, 3.7 searches | 0.23 USD | ~175 USD at 25 a day, ~70 USD at 10 a day |
 
-Reviews are about twice as expensive as estimated, mainly because of the texts from the search. That is why the default ceiling is **10 reviews a day** instead of 25: it keeps the costs at the original estimate and matches the maximum of ten events in the daily digest. The model stays Opus 5.6. Which variant is more accurate will only be known once the golden set is labelled by hand.
+Reviews are about twice as expensive as estimated, mainly because of the texts from the search. That is why the default ceiling is **10 reviews a day** instead of 25: it keeps the costs at the original estimate. The digest can have more events than that, and the least significant ones then stay unverified. The model stays Opus 5.6. Which variant is more accurate will only be known once the golden set is labelled by hand.
 
 Ways to lower the costs further if needed: the Batch API for triage (half the price, a delay of up to an hour), several articles in one triage call, a higher review threshold.
 

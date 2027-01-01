@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import { api, ApiError, type Profile, type Thresholds } from '../api'
+import { fullOrder, move } from '../categoryOrder'
 import { useHelp } from '../components/Help'
 import { Loading, Problem } from '../components/Layout'
 import { CATEGORIES } from '../labels'
@@ -78,26 +79,7 @@ function SettingsForm({ initial }: { initial: Profile }) {
       </fieldset>
 
       <ExplainedFieldset title="Kategorie" help={CATEGORIES_HELP}>
-        <ul className="mt-3 grid gap-x-10 sm:grid-cols-2">
-          {Object.entries(CATEGORIES).map(([key, label]) => (
-            <li key={key}>
-              <label className="flex items-center justify-between gap-4 border-b border-line py-2">
-                {label}
-                <select
-                  className="bg-mist py-1 text-sm"
-                  value={nearestWeight(profile.thresholds.categories[key] ?? 1)}
-                  onChange={(event) => changeThresholds({ categories: { ...profile.thresholds.categories, [key]: Number(event.target.value) } })}
-                >
-                  {WEIGHTS.map((weight) => (
-                    <option key={weight.value} value={weight.value}>
-                      {weight.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </li>
-          ))}
-        </ul>
+        <CategoryList thresholds={profile.thresholds} onChange={changeThresholds} />
       </ExplainedFieldset>
 
       <ExplainedFieldset title="Denní přehled e-mailem" help={DIGEST_HELP}>
@@ -145,6 +127,58 @@ function SettingsForm({ initial }: { initial: Profile }) {
 
 const nearestWeight = (value: number) =>
   WEIGHTS.reduce((best, { value: option }) => (Math.abs(option - value) < Math.abs(best - value) ? option : best), 1)
+
+interface CategoryListProps {
+  thresholds: Thresholds
+  onChange: (part: Partial<Thresholds>) => void
+}
+
+/** Categories in the reader's order. Hidden ones stay here, so that they can be shown again. */
+function CategoryList({ thresholds, onChange }: CategoryListProps) {
+  const order = fullOrder(thresholds.categoryOrder)
+  return (
+    <ul className="mt-3">
+      {order.map((key, index) => {
+        const label = CATEGORIES[key]
+        const weight = nearestWeight(thresholds.categories[key] ?? 1)
+        const moveBy = (by: -1 | 1) => onChange({ categoryOrder: move(order, key, by) })
+        return (
+          <li key={key} className="flex items-center gap-2 border-b border-line py-1">
+            <label className={`flex flex-1 items-center justify-between gap-4 ${weight === 0 ? 'text-slate' : ''}`}>
+              {label}
+              <select
+                className="bg-mist py-1 text-sm text-ink"
+                value={weight}
+                onChange={(event) => onChange({ categories: { ...thresholds.categories, [key]: Number(event.target.value) } })}
+              >
+                {WEIGHTS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <MoveButton name={`Posunout ${label} výš`} arrow="↑" isDisabled={index === 0} onClick={() => moveBy(-1)} />
+            <MoveButton name={`Posunout ${label} níž`} arrow="↓" isDisabled={index === order.length - 1} onClick={() => moveBy(1)} />
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+interface MoveButtonProps {
+  name: string
+  arrow: string
+  isDisabled: boolean
+  onClick: () => void
+}
+
+const MoveButton = ({ name, arrow, isDisabled, onClick }: MoveButtonProps) => (
+  <button type="button" aria-label={name} disabled={isDisabled} onClick={onClick} className="size-11 shrink-0 enabled:hover:bg-haze disabled:opacity-30">
+    {arrow}
+  </button>
+)
 
 function ExplainedFieldset({ title, help, children }: { title: string; help: ReactNode; children: ReactNode }) {
   const titleId = useId()

@@ -10,6 +10,7 @@ namespace CalmNews.Api.Endpoints;
 public static class EventEndpoints
 {
     public const int MaxEvents = 50;
+    private const int DefaultEvents = 10;
     private const int FeedDigests = 7;
     private static readonly TimeSpan DefaultPeriod = TimeSpan.FromHours(24);
     private static readonly TimeSpan MaxPeriod = TimeSpan.FromDays(7);
@@ -37,9 +38,18 @@ public static class EventEndpoints
             MinSignificance = minSignificance ?? own.MinSignificance,
             MaxSensationalism = maxSensationalism ?? own.MaxSensationalism,
         };
-        var found = await query.FindAsync(
-            new EventFilter(start, end, thresholds, category, q), Math.Clamp(limit ?? EventQuery.MaxDigestEvents, 1, MaxEvents), ct);
+        var filter = new EventFilter(start, end, thresholds, category, q);
+        var found = category is null && string.IsNullOrWhiteSpace(q)
+            ? await OverviewAsync(query, filter, limit, ct)
+            : await query.FindAsync(filter, Math.Clamp(limit ?? DefaultEvents, 1, MaxEvents), ct);
         return Results.Ok(found.Select(EventSummaryDto.From));
+    }
+
+    /// <summary>Section by section. Only a limit that was asked for shortens it: the sections are capped already.</summary>
+    private static async Task<IReadOnlyList<Cluster>> OverviewAsync(EventQuery query, EventFilter filter, int? limit, CancellationToken ct)
+    {
+        var events = (await query.FindSectionsAsync(filter, new HashSet<long>(), ct)).SelectMany(s => s.Events);
+        return [.. limit is { } max ? events.Take(Math.Clamp(max, 1, MaxEvents)) : events];
     }
 
     private static async Task<IResult> DetailAsync(long id, CalmDbContext db, CancellationToken ct) =>

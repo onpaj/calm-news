@@ -116,7 +116,7 @@ public sealed class World : TimeProvider, ILlmClient, IEmailSender, IFullTextCli
     public World() => Http = new Router(this);
 
     /// <param name="Angle">Direction of the embedding: articles with close angles are similar.</param>
-    private sealed record Item(string Feed, string Title, string Perex, double Angle, double Significance, string Type, DateTimeOffset Published);
+    private sealed record Item(string Feed, string Title, string Perex, double Angle, double Significance, string Type, DateTimeOffset Published, string Category);
 
     public HttpMessageHandler Http { get; }
     public DateTimeOffset Now { get; set; } = new(2027, 1, 4, 5, 0, 0, TimeSpan.Zero);
@@ -133,8 +133,18 @@ public sealed class World : TimeProvider, ILlmClient, IEmailSender, IFullTextCli
     public override DateTimeOffset GetUtcNow() => Now;
 
     /// <param name="feed">Part of the feed address, such as "ct24".</param>
-    public void Publish(string feed, string title, double angle, double significance = 5, string type = "news", string? perex = null, DateTimeOffset? at = null) =>
-        _items.Add(new Item(feed, title, perex ?? $"Perex {feed} {title}", angle, significance, type, at ?? Now.AddMinutes(-30)));
+    public void Publish(string feed, string title, double angle, double significance = 5, string type = "news", string? perex = null, DateTimeOffset? at = null, string category = "economy") =>
+        _items.Add(new Item(feed, title, perex ?? $"Perex {feed} {title}", angle, significance, type, at ?? Now.AddMinutes(-30), category));
+
+    /// <summary>Four economy events, one more than a section holds, and a sport event less significant than most of them.</summary>
+    public void PublishEconomyAndSport(DateTimeOffset? at = null)
+    {
+        Publish("ct24", "Inflace", 0, 9, at: at);
+        Publish("novinky", "Koruna", 1.2, 8, at: at);
+        Publish("irozhlas", "Mzdy", 2.4, 7, at: at);
+        Publish("denikn", "Úrokové sazby", 3.6, 6, at: at);
+        Publish("e15", "Hokej", 4.8, 5.5, at: at, category: "sport");
+    }
 
     public Task SendAsync(string to, EmailContentParts content, CancellationToken ct)
     {
@@ -172,7 +182,7 @@ public sealed class World : TimeProvider, ILlmClient, IEmailSender, IFullTextCli
     private string TriageReply(LlmRequest request)
     {
         var item = _items.First(i => request.User.Contains($"\"title\":\"{i.Title}\"", StringComparison.Ordinal));
-        var json = TestData.TriageJson(item.Significance);
+        var json = TestData.TriageJson(item.Significance, item.Category);
         json["content_type"] = item.Type;
         json["neutral_title"] = $"Věcně: {item.Title}";
         if (JoinsCandidates && request.User.Split("<events>") is [_, var events])
