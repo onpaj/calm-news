@@ -26,7 +26,8 @@ export function EventItem({ event, isInSection, onToggleRead }: EventItemProps) 
         <div className={`pt-1.5 ${dimmed}`}>
           <Moon verdict={event.verdict} />
         </div>
-        <div>
+        {/* Beside a thumbnail on a phone, a long Czech word is wider than the column. */}
+        <div className="hyphens-auto break-words [hyphenate-limit-chars:12]">
           {/* Dimmed as one: a summary with its own opacity would lie above the stretched link and take its clicks. */}
           <div className={dimmed}>
             <Title id={titleId} className="font-serif text-xl leading-snug text-balance sm:text-2xl">

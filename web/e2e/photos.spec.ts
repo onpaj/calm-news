@@ -70,3 +70,15 @@ test('click on the dimmed thumbnail of a read event opens the detail', async ({ 
   await expect(page).toHaveURL('/udalost/7')
   expect(problems).toEqual([])
 })
+
+test('a long word in a headline does not run into the thumbnail on a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await mock(page)
+  const title = 'Nejvýznamnějšího představitele východoslovenského hospodářství vyšetřují'
+  await page.route('**/api/events', (route) => route.fulfill({ json: [{ ...withPhoto, title }] }))
+  await page.goto('/')
+
+  const heading = page.getByRole('heading', { name: title })
+  await expect(heading).toBeVisible()
+  expect(await heading.evaluate((h) => h.scrollWidth - h.clientWidth)).toBeLessThanOrEqual(0)
+})
