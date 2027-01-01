@@ -180,6 +180,20 @@ test('dialog opens when the install event comes late', async () => {
   expect(await findDialog()).toBeTruthy()
 })
 
+test('dialog waits for the overview when the install event comes on another page', async () => {
+  start(ANDROID)
+  open()
+  await findEventList()
+  await userEvent.click(screen.getByRole('link', { name: 'Nastavení' }))
+  await findSettings()
+  fireInstallEvent()
+  expect(dialog()).toBeNull()
+
+  await userEvent.click(screen.getByRole('link', { name: 'Přehled' }))
+
+  expect(await findDialog()).toBeTruthy()
+})
+
 test('dismissed dialog does not open on the next visit', async () => {
   start(ANDROID)
   const visit = open()

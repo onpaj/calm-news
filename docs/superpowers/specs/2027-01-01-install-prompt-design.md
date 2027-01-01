@@ -81,8 +81,8 @@ dialog nor the line is shown, so that they cannot nag; Nastavení still works.
 
 - "First run" means the first time the overview loads on a device, not the moment of accepting the
   invitation, so the reader sees the overview behind the dialog. Existing readers get it once too.
-- If Android fires the install event late, the dialog opens then, but only while the reader is still
-  on the overview. Otherwise it waits for the next visit.
+- If Android fires the install event late, the dialog opens then, but only while the overview is on
+  screen. Otherwise it waits until the reader comes back to the overview, even without a page reload.
 - An installed app cannot be detected from a normal iPhone browser tab, so a reader who installed it
   and returns to the browser can still see the line until they hide it.
 - Browsers built into chat apps may have no "Přidat na plochu" in their Share menu. They cannot be
