@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test'
 test.use({ serviceWorkers: 'block' })
 
 const HINT = 'Jádro je pravdivé, ale zprávy ho podávají zavádějícím způsobem.'
+const MOON_SIZE = 28
 const LONG_WORD = 'nejneobhospodařovávatelnějšími'.repeat(2)
 
 const KEYWORDS = [
@@ -36,6 +37,8 @@ test('scores are beside the verdict on a wide screen and below it on a phone', a
 
   const hint = (await page.getByText(HINT).boundingBox())!
   const scores = (await page.getByRole('list', { name: 'Hodnocení' }).boundingBox())!
+  // A long hint must not squeeze the moon.
+  expect((await page.locator('article svg').first().boundingBox())!.width).toBe(MOON_SIZE)
   if (info.project.name === 'mobile') {
     expect(scores.y).toBeGreaterThanOrEqual(hint.y + hint.height)
   } else {
