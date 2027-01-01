@@ -9,9 +9,11 @@ namespace CalmNews.Worker;
 /// </summary>
 internal static class ClaudeMessage
 {
+    private const string DamageMark = "$damaged";
+
     /// <returns>
-    /// Null when the line is not a JSON object. A damaged init or result message keeps only its type and subtype,
-    /// because what is left of it must not be trusted. Other damaged messages lose just the damaged values.
+    /// Null when the line is not a JSON object. A damaged init or result message keeps only its type and subtype
+    /// and is marked, because what is left of it must not be trusted. Other damaged messages lose just the damaged values.
     /// </returns>
     public static JsonObject? Parse(string line)
     {
@@ -24,15 +26,22 @@ internal static class ClaudeMessage
             }
 
             var message = Clean(document.RootElement)!.AsObject();
-            return IsIntact(document.RootElement) || !MustBeIntact(message)
-                ? message
-                : new JsonObject { ["type"] = message["type"]?.DeepClone(), ["subtype"] = message["subtype"]?.DeepClone() };
+            return IsIntact(document.RootElement) || !MustBeIntact(message) ? message : Damaged(message);
         }
         catch (JsonException)
         {
             return null;
         }
     }
+
+    public static bool IsDamaged(JsonNode? message) => message is JsonObject known && known.ContainsKey(DamageMark);
+
+    private static JsonObject Damaged(JsonObject message) => new()
+    {
+        ["type"] = message["type"]?.DeepClone(),
+        ["subtype"] = message["subtype"]?.DeepClone(),
+        [DamageMark] = true,
+    };
 
     private static bool MustBeIntact(JsonObject message) =>
         ClaudeStream.IsInit(message) || ClaudeStream.OfType([message], "result").Any();

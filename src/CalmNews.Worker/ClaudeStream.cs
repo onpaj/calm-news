@@ -70,8 +70,7 @@ public static class ClaudeStream
 
     private static WorkerFailure ReadFailure(IReadOnlyList<JsonNode> messages, JsonNode? result, string errorOutput)
     {
-        // ClaudeMessage takes everything out of a damaged result.
-        var isUnreadable = result is not null && Child(result, "is_error") is null;
+        var isUnreadable = ClaudeMessage.IsDamaged(result);
         var reason = isUnreadable ? "The result of the CLI cannot be read." : Text(result, "result");
         var message = Cut(string.IsNullOrWhiteSpace(reason) ? errorOutput : reason);
         var status = Number(result, "api_error_status");

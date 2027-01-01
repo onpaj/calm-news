@@ -168,8 +168,18 @@ public class ClaudeStreamTests
     [InlineData("""{"type":"result","is_error":false,"structured_output":{"a":"x\ud83d"},"modelUsage":{}}""")]
     [InlineData("""{"type":"result","is_error":true,"is_error":false,"structured_output":{"a":1},"modelUsage":{}}""")]
     [InlineData("""{"type":"result","is_error":false,"structured_output":{"a":1,"a":2},"modelUsage":{}}""")]
+    [InlineData("""{"type":"result","result":"\ud83d"}""")]
     public void Unreadable_result_is_an_error(string result) =>
-        Assert.Equal(WorkerFailureKind.Error, Failure(Read(result)).Kind);
+        Assert.Equal(
+            new WorkerFailure(WorkerFailureKind.Error, "The result of the CLI cannot be read."), Failure(Read(result)));
+
+    [Theory]
+    [InlineData("{}", WorkerFailureKind.Limit)]
+    [InlineData(WorkDone, WorkerFailureKind.Error)]
+    public void Readable_result_without_is_error_is_an_ordinary_failure(string modelUsage, WorkerFailureKind kind) =>
+        Assert.Equal(
+            new WorkerFailure(kind, "reason"),
+            Failure(Read($$"""{"type":"result","result":"reason","structured_output":{"a":1},"modelUsage":{{modelUsage}}}""")));
 
     [Fact]
     public void Unreadable_url_is_skipped_and_the_others_stay()
