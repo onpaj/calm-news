@@ -82,3 +82,30 @@ test('a long word in a headline does not run into the thumbnail on a narrow phon
   await expect(heading).toBeVisible()
   expect(await heading.evaluate((h) => h.scrollWidth - h.clientWidth)).toBeLessThanOrEqual(0)
 })
+
+for (const width of [160, 330, 1200]) {
+  test(`the text of the detail stays in place when a photo ${width} px wide loads`, async ({ page }, info) => {
+    await mock(page)
+    const { promise: isReleased, resolve: release } = Promise.withResolvers<void>()
+    await page.route('https://i.test/**', async (route) => {
+      await isReleased
+      await route.fulfill({
+        contentType: 'image/svg+xml',
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${Math.round(width / 1.5)}"><rect width="100%" height="100%" fill="slategray"/></svg>`,
+      })
+    })
+    // The page's load event would wait for the photo.
+    await page.goto('/udalost/7', { waitUntil: 'domcontentloaded' })
+    const summary = page.getByText(withPhoto.summary)
+    await expect(summary).toBeVisible()
+    await page.waitForTimeout(700)
+    const before = (await summary.boundingBox())!.y
+
+    release()
+
+    await expect.poll(() => naturalWidth(page)).toBe(width)
+    await page.waitForTimeout(100)
+    expect((await summary.boundingBox())!.y).toBeCloseTo(before, 0)
+    await page.screenshot({ path: info.outputPath(`detail-${width}.png`) })
+  })
+}

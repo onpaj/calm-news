@@ -20,13 +20,12 @@ export function Thumbnail({ image }: PhotoProps) {
 }
 
 export function DetailPhoto({ image }: PhotoProps) {
-  const [state, setState] = useState<'loading' | 'loaded' | 'failed'>('loading')
-  if (!image || state === 'failed') return null
-  // Holds the place of a typical photo, so that the text below does not jump.
-  const size = state === 'loading' ? 'aspect-[3/2] w-full bg-haze' : 'max-w-full'
+  const [hasFailed, setHasFailed] = useState(false)
+  if (!image || hasFailed) return null
   return (
     <figure className="mt-6">
-      <img src={image.url} alt="" draggable={false} onLoad={() => setState('loaded')} onError={() => setState('failed')} className={`max-h-96 ${size}`} />
+      {/* The box does not depend on the photo, so that the text below does not jump. A small photo is framed, not enlarged. */}
+      <img src={image.url} alt="" draggable={false} onError={() => setHasFailed(true)} className="aspect-[3/2] max-h-96 w-full bg-haze object-scale-down" />
       <figcaption className="mt-2 text-sm text-slate">
         Foto: <ExternalLink url={image.articleUrl}>{image.source}</ExternalLink>
       </figcaption>
