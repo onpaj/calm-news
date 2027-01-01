@@ -1,4 +1,4 @@
-import { Link, Route, Routes } from 'react-router'
+import { Link, Route, Routes, useLocation } from 'react-router'
 import { Layout } from './components/Layout'
 import { Detail } from './pages/Detail'
 import { Invite, OpenProfile } from './pages/Entry'
@@ -6,10 +6,12 @@ import { Overview } from './pages/Overview'
 import { Settings } from './pages/Settings'
 
 export function App() {
+  // A link to the overview from the overview itself has to open a fresh one too.
+  const { key } = useLocation()
   return (
     <Layout>
       <Routes>
-        <Route path="/" element={<Overview />} />
+        <Route path="/" element={<Overview key={key} />} />
         <Route path="/udalost/:id" element={<Detail />} />
         <Route path="/nastaveni" element={<Settings />} />
         <Route path="/pozvanka/:token" element={<Invite />} />

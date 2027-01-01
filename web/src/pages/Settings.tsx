@@ -34,9 +34,11 @@ function SettingsForm({ initial }: { initial: Profile }) {
   const changeThresholds = (part: Partial<Thresholds>) => change({ thresholds: { ...profile.thresholds, ...part } })
 
   const save = async () => {
+    // The settings decide what the overview holds. Forgotten now, because the reader may go back while this runs
+    // or the answer may get lost, and again after, for a snapshot taken meanwhile.
+    forgetOverview()
     try {
       setProfile(await api.saveProfile(profile))
-      // The settings decide what the overview holds.
       forgetOverview()
       setStatus({ text: 'Uloženo.', isError: false })
     } catch (error) {

@@ -129,6 +129,30 @@ test('link in the header loads a fresh overview', async () => {
   expect(scrollTo).not.toHaveBeenCalled()
 })
 
+test('link in the header of a restored overview loads it again', async () => {
+  const listRequests = open('/')
+  await openEvent()
+  await backAboveTitle()
+  await backInHeader()
+
+  expect(await screen.findByRole('link', { name: event.title })).toBeTruthy()
+  expect(listRequests()).toBe(2)
+})
+
+test.each([
+  ['category', () => userEvent.selectOptions(screen.getByLabelText('Kategorie'), 'sport')],
+  ['search', () => userEvent.type(screen.getByLabelText('Hledat v událostech'), 'rozpočet{Enter}')],
+  ['read events', () => userEvent.click(screen.getByLabelText('Zobrazit přečtené'))],
+])('changing the filter (%s) after returning forgets the overview', async (_, change) => {
+  open('/')
+  await openEvent()
+  await backAboveTitle()
+  expect(recallOverview('default')).toBeDefined()
+  await change()
+
+  expect(recallOverview('default')).toBeUndefined()
+})
+
 test('event opened directly links to a fresh overview', async () => {
   const listRequests = open('/udalost/7')
   await screen.findByRole('heading', { level: 1, name: event.title })
@@ -201,6 +225,16 @@ test('saving settings forgets the overview', async () => {
   rememberOverview(snapshot)
   await userEvent.click(button)
   await screen.findByText('Uloženo.')
+
+  expect(recallOverview(snapshot.locationKey)).toBeUndefined()
+})
+
+test('save with a lost answer forgets the overview too', async () => {
+  open('/nastaveni', { 'GET /api/profile': [200, profile], 'PUT /api/profile': () => Promise.reject(new TypeError('Failed to fetch')) })
+  const button = await screen.findByRole('button', { name: 'Uložit nastavení' })
+  rememberOverview(snapshot)
+  await userEvent.click(button)
+  await screen.findByText(/Nejde se spojit/)
 
   expect(recallOverview(snapshot.locationKey)).toBeUndefined()
 })

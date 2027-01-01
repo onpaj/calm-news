@@ -5,7 +5,7 @@ import { EventItem } from '../components/EventItem'
 import { InstallDialog, InstallLine } from '../components/Install'
 import { Loading, Problem } from '../components/Layout'
 import { CATEGORIES, categoryLabel, longDate } from '../labels'
-import { isPlainClick, recallOverview, rememberOverview } from '../overviewMemory'
+import { forgetOverview, isPlainClick, recallOverview, rememberOverview } from '../overviewMemory'
 import { useLoad } from '../useLoad'
 import { useReadToggles } from '../useReadToggles'
 
@@ -41,6 +41,11 @@ export function Overview() {
   useLayoutEffect(() => {
     if (snapshot) window.scrollTo(0, snapshot.scrollY)
   }, [snapshot])
+  // An older snapshot would bring back the filter the reader has left.
+  const changeFilter = (part: Partial<typeof filter>) => {
+    forgetOverview()
+    setFilter({ ...filter, ...part })
+  }
   const remember = (click: MouseEvent) => {
     if (data && isPlainClick(click)) rememberOverview({ locationKey, filter, events: data.map(read.apply), scrollY: window.scrollY })
   }
@@ -53,7 +58,7 @@ export function Overview() {
         className="mt-8 flex flex-wrap gap-3 text-sm"
         onSubmit={(event) => {
           event.preventDefault()
-          setFilter({ ...filter, q: text.trim() })
+          changeFilter({ q: text.trim() })
         }}
       >
         <input
@@ -63,14 +68,14 @@ export function Overview() {
           value={text}
           onChange={(event) => {
             setText(event.target.value)
-            if (event.target.value === '') setFilter({ ...filter, q: '' })
+            if (event.target.value === '') changeFilter({ q: '' })
           }}
           className="min-w-0 flex-1 border-b border-line bg-transparent py-2 placeholder:text-slate"
         />
         <select
           aria-label="Kategorie"
           value={filter.category}
-          onChange={(event) => setFilter({ ...filter, category: event.target.value })}
+          onChange={(event) => changeFilter({ category: event.target.value })}
           className="border-b border-line bg-mist py-2"
         >
           <option value="">Všechny kategorie</option>
@@ -84,7 +89,7 @@ export function Overview() {
           <input
             type="checkbox"
             checked={filter.includeRead}
-            onChange={(event) => setFilter({ ...filter, includeRead: event.target.checked })}
+            onChange={(event) => changeFilter({ includeRead: event.target.checked })}
             className="accent-deep"
           />
           Zobrazit přečtené

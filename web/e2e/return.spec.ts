@@ -81,8 +81,20 @@ test('link above the title returns to the opened event', async ({ page }) => {
 })
 
 test('header opens the overview at the top', async ({ page }) => {
-  await openFromOverview(page)
+  const { listRequests } = await openFromOverview(page)
   await linkInHeader(page).click()
+  await expect(openedLink(page)).toBeVisible()
+  await expect.poll(() => scrollY(page)).toBe(0)
+  expect(listRequests()).toBe(2)
+})
+
+test('header of a restored overview opens a fresh one at the top', async ({ page }) => {
+  const { leftAt, listRequests } = await openFromOverview(page)
+  await linkAboveTitle(page).click()
+  await expectSamePlace(page, leftAt)
+  // Playwright's own click would first scroll the header into view.
+  await linkInHeader(page).evaluate((link: HTMLElement) => link.click())
+  await expect.poll(listRequests).toBe(2)
   await expect(openedLink(page)).toBeVisible()
   await expect.poll(() => scrollY(page)).toBe(0)
 })
