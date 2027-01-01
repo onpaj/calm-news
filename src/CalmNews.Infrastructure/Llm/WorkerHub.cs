@@ -20,6 +20,9 @@ public sealed class WorkerHub(TimeProvider time, bool isEnabled)
     private static readonly TimeSpan ClaimDeadline = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan DefaultCoolDown = TimeSpan.FromMinutes(30);
 
+    // The longest window of the subscription. The time comes from outside, so it must not switch the worker off for good.
+    private static readonly TimeSpan MaxCoolDown = TimeSpan.FromDays(7);
+
     private readonly Lock _gate = new();
     private readonly List<PendingRequest> _unclaimed = [];
     private readonly Dictionary<Guid, PendingRequest> _claimed = [];
@@ -210,7 +213,9 @@ public sealed class WorkerHub(TimeProvider time, bool isEnabled)
     private void StartCoolDown(DateTimeOffset? retryAt)
     {
         var now = time.GetUtcNow();
-        var until = retryAt > now ? retryAt.Value : now + DefaultCoolDown;
+        var wanted = retryAt > now ? retryAt.Value : now + DefaultCoolDown;
+        var latest = now + MaxCoolDown;
+        var until = wanted < latest ? wanted : latest;
         // Work claimed before the cool-down may still fail, and must not shorten a known limit.
         _coolDownUntil = _coolDownUntil > until ? _coolDownUntil : until;
         _failedInputs.Clear();

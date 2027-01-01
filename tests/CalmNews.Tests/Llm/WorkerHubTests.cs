@@ -185,6 +185,20 @@ public class WorkerHubTests
     }
 
     [Fact]
+    public async Task Request_reaches_the_claimer_still_waiting_after_another_gave_up()
+    {
+        using var abort = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var abandoned = _hub.ClaimAsync(1, TimeSpan.FromSeconds(30), abort.Token);
+        var waiting = _hub.ClaimAsync(1, TimeSpan.FromSeconds(30), Ct);
+        await abort.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned);
+
+        _ = Execute("next");
+
+        Assert.Equal("next", Assert.Single(await waiting).Request.User);
+    }
+
+    [Fact]
     public async Task Unclaimed_request_is_withdrawn_after_a_minute()
     {
         var call = Execute();
@@ -255,7 +269,10 @@ public class WorkerHubTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
         Assert.Empty(await _hub.ClaimAsync(1, NoWait, Ct));
-        Assert.False(_hub.Complete(job?.Id ?? Guid.Empty, new WorkerResult(Answer)));
+        if (job is not null)
+        {
+            Assert.False(_hub.Complete(job.Id, new WorkerResult(Answer)));
+        }
     }
 
     [Fact]
@@ -269,6 +286,17 @@ public class WorkerHubTests
         await Assert.ThrowsAsync<WorkerUnavailableException>(() => call);
         Assert.Equal(retryAt, _hub.Status.CoolDownUntil);
         await AssertCoolsDownFor(TimeSpan.FromHours(3));
+    }
+
+    [Fact]
+    public async Task Limit_cools_down_for_at_most_seven_days()
+    {
+        var call = Execute();
+
+        _hub.Complete((await ClaimOne()).Id, Failed(WorkerFailureKind.Limit, DateTimeOffset.MaxValue));
+
+        await Assert.ThrowsAsync<WorkerUnavailableException>(() => call);
+        await AssertCoolsDownFor(TimeSpan.FromDays(7));
     }
 
     [Theory]
