@@ -216,7 +216,7 @@ React + Vite + Tailwind, an installable PWA with an offline cache of the last lo
 
 Screens:
 
-1. **Digest**: today's events in sections by category, in the reader's order, as cards (neutral title, one sentence, verification label, number of sources). A swipe to the right or a button on each card asks for more or less of its topics.
+1. **Digest**: today's events in sections by category, in the reader's order, as cards (neutral title, one sentence, verification label, number of sources). On cards that have topics, a swipe to the right or a button asks for more or less of them. An action moves at most 6 topics, the ones carried by the most articles, and never places.
 2. **Event detail**: summary, claims with their status, context, what is not known, a list of source articles with the original headlines.
 3. **Settings**: a slider for the minimum significance, the maximum sensationalism, weighting or switching off individual categories, the order of categories, the e-mail and hour of the digest. The section "Co se přehled naučil" lists the learned topics and lets the reader forget them.
 
