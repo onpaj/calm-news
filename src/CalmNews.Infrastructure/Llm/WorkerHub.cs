@@ -31,7 +31,13 @@ public sealed class WorkerHub(TimeProvider time, bool isEnabled)
     // One input that always fails is a problem of the input, so only different ones speak against the worker.
     private readonly HashSet<string> _failedInputs = [];
 
-    private TaskCompletionSource _arrival = NewArrival();
+    // Wakes the waiting claim, which then looks at the state again under the gate.
+    private TaskCompletionSource _change = NewChange();
+
+    // The only claim that may take requests. The worker has one at a time, so an older one still waiting has lost its
+    // connection, and nobody would receive what it takes.
+    private object? _currentClaim;
+
     private DateTimeOffset? _lastSeenAt;
     private DateTimeOffset? _coolDownUntil;
 
@@ -60,10 +66,14 @@ public sealed class WorkerHub(TimeProvider time, bool isEnabled)
         }
     }
 
-    /// <summary>Hands out the oldest requests, or waits for the first one. Empty when none came in time.</summary>
+    /// <summary>
+    /// Hands out the oldest requests, or waits for the first one. Empty when none came in time, or when a newer claim
+    /// or a stop ended this one.
+    /// </summary>
     public async Task<IReadOnlyList<WorkerJob>> ClaimAsync(int capacity, TimeSpan wait, CancellationToken ct)
     {
-        Touch();
+        ct.ThrowIfCancellationRequested();
+        var claim = StartClaim();
         using var expiry = new CancellationTokenSource(wait, time);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(expiry.Token, ct);
         try
@@ -72,19 +82,24 @@ public sealed class WorkerHub(TimeProvider time, bool isEnabled)
             {
                 // Nobody would receive what an abandoned claim takes.
                 ct.ThrowIfCancellationRequested();
-                Task arrival;
+                Task change;
                 lock (_gate)
                 {
+                    if (_currentClaim != claim)
+                    {
+                        return [];
+                    }
+
                     var jobs = Take(capacity);
                     if (jobs.Count > 0)
                     {
                         return jobs;
                     }
 
-                    arrival = _arrival.Task;
+                    change = _change.Task;
                 }
 
-                await arrival.WaitAsync(stop.Token);
+                await change.WaitAsync(stop.Token);
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -139,6 +154,8 @@ public sealed class WorkerHub(TimeProvider time, bool isEnabled)
         lock (_gate)
         {
             _lastSeenAt = null;
+            _currentClaim = null;
+            WakeClaim();
             ReleaseUnclaimed(StoppedMessage);
             foreach (var pending in _claimed.Values)
             {
@@ -163,15 +180,35 @@ public sealed class WorkerHub(TimeProvider time, bool isEnabled)
 
             _unclaimed.Add(pending);
             pending.SetDeadline(time, ClaimDeadline, () => ExpireUnclaimed(pending));
-            _arrival.SetResult();
-            _arrival = NewArrival();
+            WakeClaim();
         }
 
         await using var cancellation = ct.Register(() => Cancel(pending, ct));
         return await pending.Response;
     }
 
-    private static TaskCompletionSource NewArrival() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+    // Claims must not continue inside the gate.
+    private static TaskCompletionSource NewChange() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>In one step with the sign of life, so that a stop comes either before both or after both.</summary>
+    private object StartClaim()
+    {
+        var claim = new object();
+        lock (_gate)
+        {
+            _lastSeenAt = time.GetUtcNow();
+            _currentClaim = claim;
+            WakeClaim();
+        }
+
+        return claim;
+    }
+
+    private void WakeClaim()
+    {
+        _change.SetResult();
+        _change = NewChange();
+    }
 
     private List<WorkerJob> Take(int capacity)
     {

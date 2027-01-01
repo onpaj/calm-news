@@ -9,6 +9,9 @@ public class WorkerHubTests
     private const int RaceRounds = 300;
 
     private static readonly TimeSpan NoWait = TimeSpan.Zero;
+
+    // Real time, unlike the clock of the hub: a claim that should have ended must fail the test and not hang it.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ClaimDeadline = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan DefaultCoolDown = TimeSpan.FromMinutes(30);
     private static readonly LlmResponse Answer = new("end_turn", "ok", new LlmUsage(1, 2, 0), []);
@@ -185,17 +188,66 @@ public class WorkerHubTests
     }
 
     [Fact]
-    public async Task Request_reaches_the_claimer_still_waiting_after_another_gave_up()
+    public async Task New_claim_ends_the_older_one_and_gets_the_next_request()
     {
-        using var abort = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        var abandoned = _hub.ClaimAsync(1, TimeSpan.FromSeconds(30), abort.Token);
-        var waiting = _hub.ClaimAsync(1, TimeSpan.FromSeconds(30), Ct);
-        await abort.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned);
+        var older = _hub.ClaimAsync(1, TimeSpan.FromSeconds(30), Ct);
+        var newer = _hub.ClaimAsync(1, TimeSpan.FromSeconds(30), Ct);
+
+        Assert.Empty(await older.WaitAsync(Patience, Ct));
+        Assert.False(newer.IsCompleted);
 
         _ = Execute("next");
 
-        Assert.Equal("next", Assert.Single(await waiting).Request.User);
+        Assert.Equal("next", Assert.Single(await newer.WaitAsync(Patience, Ct)).Request.User);
+    }
+
+    [Fact]
+    public async Task Already_cancelled_claim_does_not_end_the_waiting_one()
+    {
+        var waiting = _hub.ClaimAsync(1, TimeSpan.FromSeconds(30), Ct);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => _hub.ClaimAsync(1, TimeSpan.FromSeconds(30), new CancellationToken(canceled: true)));
+        _ = Execute("next");
+
+        Assert.Equal("next", Assert.Single(await waiting.WaitAsync(Patience, Ct)).Request.User);
+    }
+
+    [Fact]
+    public async Task Stop_ends_a_waiting_claim_and_the_next_claim_gets_the_work()
+    {
+        var old = _hub.ClaimAsync(1, TimeSpan.FromSeconds(30), Ct);
+
+        _hub.Stop();
+
+        Assert.Empty(await old.WaitAsync(Patience, Ct));
+        Assert.False(_hub.IsAvailable);
+
+        var next = _hub.ClaimAsync(1, TimeSpan.FromSeconds(30), Ct);
+        _ = Execute("next");
+        Assert.Equal("next", Assert.Single(await next.WaitAsync(Patience, Ct)).Request.User);
+    }
+
+    [Fact]
+    public async Task Request_arriving_while_a_claim_is_replaced_is_never_lost()
+    {
+        for (var round = 0; round < RaceRounds; round++)
+        {
+            var (_, hub) = NewHub();
+            var older = hub.ClaimAsync(1, TimeSpan.FromSeconds(30), Ct);
+
+            var newer = await Race(
+                () => hub.ClaimAsync(1, TimeSpan.FromSeconds(30), Ct), () => _ = hub.ExecuteAsync(Request(), Ct));
+
+            var first = await older.WaitAsync(Patience, Ct);
+            if (first.Count == 0)
+            {
+                Assert.Single(await newer.WaitAsync(Patience, Ct));
+                continue;
+            }
+
+            Assert.False(newer.IsCompleted);
+        }
     }
 
     [Fact]
