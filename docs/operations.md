@@ -24,6 +24,7 @@ Tests: `dotnet test` (needs Docker), then in `web/` `npm test` and, against a ru
 - `infra/deploy.sh` creates and changes the Azure resources (group `rg-calmnews`). It can be run repeatedly: it generates passwords only the first time and leaves the running version alone.
 - After merging the version with the local worker, run `infra/deploy.sh` once more, even if you have already deployed: it creates the worker key and the new alert.
 - GitHub Actions deploy the code after every merge to `main`, once the tests pass.
+- An open or installed web app keeps its version until the reader taps "Obnovit" in the bar that offers the new one, or closes the app completely. It looks for a new version when it returns to the foreground and every hour.
 - Database migrations run by themselves when the application starts.
 
 Every deployment has a version, computed from the commits since the last release. `fix` and `perf` raise the last number (1.4.2 to 1.4.3), `feat` the middle one (1.5.0), and a breaking change, such as `feat!`, the first one (2.0.0). Other types, such as `docs` and `chore`, are deployed under the same number. When several merges come quickly after each other, an earlier one may keep the old number too; the last one then releases all the changes.

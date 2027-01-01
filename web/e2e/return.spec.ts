@@ -7,6 +7,7 @@ test.use({ serviceWorkers: 'block' })
 const EVENT_COUNT = 30
 const OPENED_ID = 20
 const SCROLL_TOLERANCE_PX = 2
+const BAR_HEIGHT_PX = 60
 
 const events: EventSummary[] = Array.from({ length: EVENT_COUNT }, (_, index) => ({
   id: index + 1,
@@ -78,6 +79,28 @@ test('link above the title returns to the opened event', async ({ page }) => {
   const { leftAt } = await openFromOverview(page)
   await linkAboveTitle(page).click()
   await expectSamePlace(page, leftAt)
+})
+
+for (const way of ['browser back', 'link above the title']) {
+  test(`${way} returns to the opened event when the update bar has appeared meanwhile`, async ({ page }) => {
+    const { leftAt } = await openFromOverview(page)
+    // Stands in for the bar, which needs a service worker.
+    await page.evaluate((height) => {
+      const bar = document.createElement('div')
+      bar.style.height = `${height}px`
+      document.querySelector('header')!.before(bar)
+    }, BAR_HEIGHT_PX)
+    await (way === 'browser back' ? page.goBack() : linkAboveTitle(page).click())
+    await expectSamePlace(page, leftAt + BAR_HEIGHT_PX)
+  })
+}
+
+test('only the overview takes over scrolling from the browser', async ({ page }) => {
+  await openFromOverview(page)
+  expect(await page.evaluate(() => history.scrollRestoration)).toBe('auto')
+  await page.goBack()
+  await expect(openedLink(page)).toBeVisible()
+  expect(await page.evaluate(() => history.scrollRestoration)).toBe('manual')
 })
 
 test('header opens the overview at the top', async ({ page }) => {
