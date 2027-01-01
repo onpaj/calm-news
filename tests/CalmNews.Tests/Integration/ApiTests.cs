@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 using CalmNews.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace CalmNews.Tests.Integration;
 
@@ -42,6 +43,8 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
         _app.World.Publish("novinky", "Drobnost", 1.5, 3);
         await _app.Pipeline.CollectAsync(Ct);
     }
+
+    private async Task<long> FirstEventIdAsync(HttpClient client) => (long)(await GetAsync(client, "/api/events"))![0]!["id"]!;
 
     [Theory]
     [InlineData("/api/events")]
@@ -270,5 +273,77 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
     {
         Assert.Equal("Healthy", await _app.CreateClient().GetStringAsync("/health", Ct));
         Assert.Equal(HttpStatusCode.NotFound, (await _app.CreateClient().GetAsync("/api/nic", Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Marking_an_event_read_saves_the_label_the_reader_saw()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(client);
+
+        var first = await client.PutAsJsonAsync($"/api/events/{id}/read", new { verdict = "developing" }, Ct);
+        var second = await client.PutAsJsonAsync($"/api/events/{id}/read", new { verdict = (string?)null }, Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, second.StatusCode);
+        var mark = Assert.Single(await _app.QueryAsync(db => db.EventReads.ToListAsync()));
+        Assert.Equal(id, mark.ClusterId);
+        Assert.Null(mark.Verdict);
+        Assert.Equal(_app.World.Now, mark.ReadAt);
+    }
+
+    [Fact]
+    public async Task Marking_twice_at_once_keeps_one_mark()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(client);
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ =>
+            client.PutAsJsonAsync($"/api/events/{id}/read", new { verdict = "confirmed" }, Ct)));
+
+        Assert.All(answers, a => Assert.Equal(HttpStatusCode.NoContent, a.StatusCode));
+        Assert.Equal(1, await _app.QueryAsync(db => db.EventReads.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Unknown_label_or_event_is_refused()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(client);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync("/api/events/999999/read", new { verdict = "confirmed" }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/events/{id}/read", new { verdict = "nonsense" }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/events/{id}/read", new { verdict = 99 }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _app.CreateClient().PutAsJsonAsync($"/api/events/{id}/read", new { verdict = "confirmed" }, Ct)).StatusCode);
+        Assert.Equal(0, await _app.QueryAsync(db => db.EventReads.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Unmarking_removes_the_mark_and_may_be_repeated()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(client);
+        (await client.PutAsJsonAsync($"/api/events/{id}/read", new { verdict = (string?)null }, Ct)).EnsureSuccessStatusCode();
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/events/{id}/read", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/events/{id}/read", Ct)).StatusCode);
+        Assert.Equal(0, await _app.QueryAsync(db => db.EventReads.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Marks_go_away_with_the_profile()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(client);
+        (await client.PutAsJsonAsync($"/api/events/{id}/read", new { verdict = (string?)null }, Ct)).EnsureSuccessStatusCode();
+
+        (await client.DeleteAsync("/api/profile", Ct)).EnsureSuccessStatusCode();
+
+        Assert.Equal(0, await _app.QueryAsync(db => db.EventReads.CountAsync()));
     }
 }

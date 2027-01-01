@@ -14,6 +14,6 @@ public class RetentionStep(CalmDbContext db, TimeProvider time, IOptions<Pipelin
         await db.Clusters.Where(c => c.LastArticleAt < limit).ExecuteDeleteAsync(ct);
         await db.Digests.Where(d => d.CreatedAt < limit).ExecuteDeleteAsync(ct);
         await db.Database.ExecuteSqlRawAsync(
-            "VACUUM (ANALYZE) articles, article_scores, article_keywords, clusters, cluster_reviews, digests", ct);
+            "VACUUM (ANALYZE) articles, article_scores, article_keywords, clusters, cluster_reviews, digests, event_reads", ct);
     }
 }

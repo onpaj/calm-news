@@ -96,6 +96,12 @@ public class ArticleDto
     public DateTimeOffset PublishedAt { get; set; }
 }
 
+public class ReadMarkDto
+{
+    /// <summary>The label on the card when the reader marked it; null when it had none.</summary>
+    public Verdict? Verdict { get; set; }
+}
+
 public class ProfileDto
 {
     public string Name { get; set; } = "";

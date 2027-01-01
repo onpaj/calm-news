@@ -20,6 +20,8 @@ public static class EventEndpoints
         var events = app.MapGroup("/api/events").AddEndpointFilter(Access.RequireProfile);
         events.MapGet("/", ListAsync);
         events.MapGet("/{id:long}", DetailAsync);
+        events.MapPut("/{id:long}/read", MarkReadAsync);
+        events.MapDelete("/{id:long}/read", UnmarkReadAsync);
         app.MapGet("/feed.xml", FeedAsync);
     }
 
@@ -63,6 +65,29 @@ public static class EventEndpoints
         var articles = await db.Articles.AsNoTracking().Include(a => a.Source).Where(a => a.ClusterId == id).OrderBy(a => a.PublishedAt).ToListAsync(ct);
         var review = await db.ClusterReviews.AsNoTracking().Where(r => r.ClusterId == id).OrderByDescending(r => r.CreatedAt).FirstOrDefaultAsync(ct);
         return EventDetailDto.From(cluster, articles, review);
+    }
+
+    private static async Task<IResult> MarkReadAsync(
+        long id, ReadMarkDto dto, HttpContext http, CalmDbContext db, TimeProvider time, CancellationToken ct)
+    {
+        if (dto.Verdict is { } verdict && !Enum.IsDefined(verdict)) return Results.BadRequest("Neznámé hodnocení.");
+        var profileId = http.CurrentProfile().Id;
+        var label = dto.Verdict?.ToString();
+        var now = time.GetUtcNow();
+        // One statement: concurrent requests cannot collide, and a missing event needs no second query.
+        var saved = await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO event_reads (profile_id, cluster_id, verdict, read_at)
+            SELECT {profileId}, id, {label}::text, {now} FROM clusters WHERE id = {id} AND significance IS NOT NULL
+            ON CONFLICT (profile_id, cluster_id) DO UPDATE SET verdict = excluded.verdict, read_at = excluded.read_at
+            """, ct);
+        return saved == 0 ? Results.NotFound() : Results.NoContent();
+    }
+
+    private static async Task<IResult> UnmarkReadAsync(long id, HttpContext http, CalmDbContext db, CancellationToken ct)
+    {
+        var profileId = http.CurrentProfile().Id;
+        await db.EventReads.Where(r => r.ProfileId == profileId && r.ClusterId == id).ExecuteDeleteAsync(ct);
+        return Results.NoContent();
     }
 
     /// <summary>The same events as the daily digests, for RSS readers, which cannot send a cookie.</summary>
