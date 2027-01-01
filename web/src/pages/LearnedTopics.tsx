@@ -49,7 +49,8 @@ export function LearnedTopics() {
           <ForgetAll onConfirm={forgetAll} />
         </>
       )}
-      {hasFailed && (
+      {/* With everything forgotten, a topic that could not be forgotten on its own is gone as well. */}
+      {hasFailed && !isAllForgotten && (
         <p role="alert" className="mt-3 text-sm text-rust">
           Nepodařilo se to uložit. Zkus to znovu.
         </p>

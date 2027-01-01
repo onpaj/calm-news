@@ -120,6 +120,32 @@ test('a late failure does not bring back a topic already forgotten with everythi
   expect(screen.getByText(NOTHING_LEARNED)).toBeTruthy()
 })
 
+test.each<[string, [string, number], [string, number]]>([
+  ['before', ['/api/profile/topics?keyword=hokej', 500], ['/api/profile/topics', 204]],
+  ['after', ['/api/profile/topics', 204], ['/api/profile/topics?keyword=hokej', 500]],
+])('no alert stays when forgetting one topic fails %s everything is forgotten', async (_name, first, second) => {
+  const answer = holdDeletes(openSettings())
+  await userEvent.click(await forgetButton('hokej'))
+  await userEvent.click(screen.getByRole('button', { name: 'Zapomenout vše' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Opravdu zapomenout vše' }))
+
+  await answer(...first)
+  await answer(...second)
+
+  expect(screen.getByText(NOTHING_LEARNED)).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('the digest help says what comes first inside a category', async () => {
+  openSettings()
+  await userEvent.click(await screen.findByRole('button', { name: 'Vysvětlení: Denní přehled e-mailem' }))
+  expect(
+    screen.getByText(
+      /Uvnitř kategorie jsou první události s významností od 6,5\. Pořadí dál určuje významnost a tvoje volby „Více takových“ a „Méně takových“\./,
+    ),
+  ).toBeTruthy()
+})
+
 test('forgetting the last topic explains how to teach the overview', async () => {
   openSettings({ 'GET /api/profile/topics': [200, [learned[1]]], 'DELETE /api/profile/topics?keyword=hokej': [204, null] })
   await userEvent.click(await forgetButton('hokej'))
@@ -247,19 +273,29 @@ test('every action says which event it belongs to', async () => {
   expect(describedBy('Zpět')).toBe(event.title)
 })
 
-test('a failing return claims nothing', async () => {
-  const replies: Reply[] = [[200, moreAnswer], [500, null]]
-  const fetchMock = openTopics({ [PREFER]: async () => replies.shift()! })
+test('a failing return keeps what still holds and can be tried again', async () => {
+  const retry = heldReply()
+  const replies = [async (): Promise<Reply> => [200, moreAnswer], async (): Promise<Reply> => [500, null], retry.route]
+  const fetchMock = openTopics({ [PREFER]: () => replies.shift()!() })
   await choose('Více takových')
   expect(await screen.findByText('Příště více: hokej, sparta praha.')).toBeTruthy()
 
   await userEvent.click(button('Zpět'))
 
   expect((await screen.findByRole('alert')).textContent).toBe(PREFER_FAILED)
-  expect(JSON.parse(fetchMock.mock.calls.at(-1)![1]!.body as string)).toEqual({ direction: 'less' })
-  expect(screen.queryByText(/Příště/)).toBeNull()
-  expect(queryButton('Zpět')).toBeNull()
+  expect(screen.getByText('Příště více: hokej, sparta praha.')).toBeTruthy()
+  expect(queryButton(TOPICS_BUTTON)).toBeNull()
+  expect(document.activeElement).toBe(button('Zpět'))
+
+  await userEvent.click(button('Zpět'))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText('Příště více: hokej, sparta praha.')).toBeTruthy()
+
+  await retry.answer(200, lessAnswer)
+  expect(posts(fetchMock).map(([, init]) => JSON.parse(init!.body as string).direction)).toEqual(['more', 'less', 'less'])
   expect(button(TOPICS_BUTTON)).toBeTruthy()
+  expect(screen.queryByText(/Příště/)).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 test('an answer that moved nothing claims nothing', async () => {
@@ -497,16 +533,44 @@ test('opening the actions of another item closes the first ones', async () => {
   expect([countButtons(MORE), countButtons(LESS)]).toEqual([1, 1])
 })
 
-test.each(['[TouchA]', '[MouseLeft]'])('%s on the content of an open item only closes the strip', async (keys) => {
+test.each(['touch', 'pen'])('%s on the content of an open item only closes the strip', async (pointerType) => {
   const fetchMock = await openBySwipe()
   const wasOpened = () => fetchMock.mock.calls.some(([url]) => url === '/api/events/7')
   const link = screen.getByRole('link', { name: event.title })
-  await userEvent.pointer({ keys, target: link })
+  const tapLink = () => {
+    fireEvent.pointerDown(link, { pointerId: 1, pointerType })
+    fireEvent.pointerUp(link, { pointerId: 1, pointerType })
+    fireEvent.click(link, { detail: 1 })
+  }
+  tapLink()
   expect(queryButton(MORE)).toBeNull()
   expect(wasOpened()).toBe(false)
 
-  await userEvent.pointer({ keys, target: link })
+  tapLink()
   expect(wasOpened()).toBe(true)
+})
+
+test('a mouse click on the title of an open item opens the detail', async () => {
+  const fetchMock = await openBySwipe()
+  await userEvent.pointer({ keys: '[MouseLeft]', target: screen.getByRole('link', { name: event.title }) })
+  expect(fetchMock.mock.calls.some(([url]) => url === '/api/events/7')).toBe(true)
+})
+
+test('a mouse click on "Přečteno" of an open item marks it read and closes the strip', async () => {
+  const fetchMock = openTopics({ 'GET /api/events?includeRead=true': [200, [event]], [MARK_READ]: [204, null] })
+  await userEvent.click(await screen.findByLabelText('Zobrazit přečtené'))
+  await userEvent.click(await screen.findByRole('button', { name: TOPICS_BUTTON }))
+
+  const user = userEvent.setup()
+  await user.pointer({ keys: '[MouseLeft>]', target: button('Přečteno') })
+  // Content that moved under a pressed mouse would take the click away from the button.
+  expect(shift()).toBe('translateX(96px)')
+  await user.pointer('[/MouseLeft]')
+
+  expect(puts(fetchMock)).toHaveLength(1)
+  expect(button('Vrátit mezi nepřečtené')).toBeTruthy()
+  expect(queryButton(MORE)).toBeNull()
+  expect(shift()).toBe('')
 })
 
 test('the strip stays open until the server answers', async () => {

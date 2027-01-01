@@ -8,7 +8,12 @@ export const META_BUTTON_CLASS = 'relative z-10 cursor-pointer py-1 text-ink und
 
 const DONE_PREFIXES: Record<Direction, string> = { more: 'Příště více', less: 'Příště méně' }
 
-type TopicState = { step: 'idle' } | { step: 'menu' } | { step: 'done'; direction: Direction; keywords: string[] } | { step: 'failed' }
+type TopicState =
+  | { step: 'idle' }
+  | { step: 'menu' }
+  /** The action holds until it is taken back, also when taking it back has failed. */
+  | { step: 'done'; direction: Direction; keywords: string[]; hasUndoFailed: boolean }
+  | { step: 'failed' }
 
 /** "More" and "less" of one event's topics, whichever way the reader asks for them. */
 export function useTopicActions(event: EventSummary) {
@@ -22,14 +27,14 @@ export function useTopicActions(event: EventSummary) {
     setState(next)
   }
 
-  const send = async (direction: Direction, onSaved: (changed: TopicLevel[]) => void) => {
+  const send = async (direction: Direction, onSaved: (changed: TopicLevel[]) => void, failed: TopicState) => {
     if (isPending.current) return
     isPending.current = true
     focus.noteUse()
     try {
       onSaved(await api.prefer(event.id, direction))
     } catch {
-      goTo({ step: 'failed' })
+      goTo(failed)
     } finally {
       isPending.current = false
     }
@@ -44,12 +49,20 @@ export function useTopicActions(event: EventSummary) {
     setState((current) => (current.step === 'menu' ? { step: 'idle' } : current))
   }
   const choose = (direction: Direction) =>
-    void send(direction, (changed) =>
-      goTo(changed.length === 0 ? { step: 'idle' } : { step: 'done', direction, keywords: changed.map(({ keyword }) => keyword) }),
+    void send(
+      direction,
+      (changed) =>
+        goTo(
+          changed.length === 0
+            ? { step: 'idle' }
+            : { step: 'done', direction, keywords: changed.map(({ keyword }) => keyword), hasUndoFailed: false },
+        ),
+      { step: 'failed' },
     )
   const undo = () => {
     if (state.step !== 'done') return
-    void send(state.direction === 'more' ? 'less' : 'more', () => goTo({ step: 'idle' }))
+    setState({ ...state, hasUndoFailed: false })
+    void send(state.direction === 'more' ? 'less' : 'more', () => goTo({ step: 'idle' }), { ...state, hasUndoFailed: true })
   }
 
   return { titleId: `udalost-${event.id}`, state, focus, open, close, choose, undo }
@@ -60,11 +73,12 @@ export function TopicActions({ actions }: { actions: ReturnType<typeof useTopicA
   const { titleId, state, focus, open, close, undo } = actions
   const isMenuOpen = state.step === 'menu'
   const isDone = state.step === 'done'
+  const hasFailed = state.step === 'failed' || (isDone && state.hasUndoFailed)
   const button = { type: 'button', 'aria-describedby': titleId, className: META_BUTTON_CLASS } as const
 
   return (
     <div ref={focus.row} className="flex min-w-0 flex-wrap items-baseline gap-x-4">
-      {state.step === 'failed' && (
+      {hasFailed && (
         <p role="alert" className="w-full text-rust">
           Nepodařilo se to uložit. Zkus to znovu.
         </p>

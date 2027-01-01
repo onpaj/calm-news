@@ -82,15 +82,19 @@ function useClickSwallowing() {
   return { swallow, allow, allowSoon, onClickCapture }
 }
 
-/** Calls onPress for every pointer down except on the actions of this item and on the button that toggles them. */
+/**
+ * Calls onPress for every pointer down except on the actions of this item and on the button that toggles them,
+ * and except for a mouse on this item, where the click that follows closes the strip.
+ */
 function usePressOutside(isListening: boolean, onPress: (() => void) | undefined) {
   const container = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!isListening) return
-    const press = ({ target }: Event) => {
-      const isInside = target instanceof Node && container.current?.contains(target) && isActionsControl(target)
-      if (!isInside) onPress?.()
+    const press = ({ target, pointerType }: globalThis.PointerEvent) => {
+      const isInside = target instanceof Node && container.current?.contains(target)
+      const isHandledByItem = isInside && (pointerType === 'mouse' || isActionsControl(target))
+      if (!isHandledByItem) onPress?.()
     }
     // Bubbling to the document, so the item itself still sees its strip open when the press lands on it.
     document.addEventListener('pointerdown', press)
@@ -106,11 +110,9 @@ function pressOf({ pointerId, pointerType, clientX, clientY }: PointerEvent): Dr
   return isDraggable ? { pointerId, x: clientX, y: clientY } : null
 }
 
-/** This press only closes the strip, whatever the pointer does next. */
+/** This press of a finger or a pen only closes the strip, whatever it does next. */
 function pressOnOpenItem(event: PointerEvent, swallowClick: () => void): Drag {
   swallowClick()
-  // To hear of a release elsewhere too. The browser itself does this for touch and pen.
-  if (event.pointerType === 'mouse') event.currentTarget.setPointerCapture?.(event.pointerId)
   return { pointerId: event.pointerId, x: event.clientX, y: event.clientY, direction: null }
 }
 
@@ -133,8 +135,8 @@ export function useSwipe({ onSwipe, onOpenActions, isActionsOpen, onCloseActions
     if (drag.current && !event.isPrimary) return
     clicks.allow()
     setPull(null)
-    const isOutsideActions = isActionsOpen && !isActionsControl(event.target)
-    drag.current = isOutsideActions ? pressOnOpenItem(event, clicks.swallow) : pressOf(event)
+    const isClosing = isActionsOpen && event.pointerType !== 'mouse' && !isActionsControl(event.target)
+    drag.current = isClosing ? pressOnOpenItem(event, clicks.swallow) : pressOf(event)
   }
 
   const move = (event: PointerEvent) => {
@@ -161,12 +163,19 @@ export function useSwipe({ onSwipe, onOpenActions, isActionsOpen, onCloseActions
     commit?.()
   }
 
+  // Of a mouse: the click of a finger or a pen is swallowed, and one from the keyboard has no detail.
+  // Not on pointer down, which would move the content away before the mouse is released.
+  const closeAfterClick = (event: MouseEvent) => {
+    if (isActionsOpen && event.detail > 0 && !isActionsControl(event.target)) onCloseActions?.()
+  }
+
   const handlers = {
     onPointerDown: start,
     onPointerMove: move,
     onPointerUp: (event: PointerEvent) => end(event, true),
     onPointerCancel: (event: PointerEvent) => end(event, false),
     onClickCapture: clicks.onClickCapture,
+    onClick: closeAfterClick,
     // The browser would otherwise drag the link itself away with a pen or a finger.
     onDragStart: (event: DragEvent) => drag.current && event.preventDefault(),
   }
