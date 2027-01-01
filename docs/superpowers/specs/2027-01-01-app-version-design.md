@@ -49,3 +49,14 @@ because a merge that releases nothing keeps the number.
 
 **Commit check.** CI fails a pull request containing a commit that is not conventional: such a commit
 would silently release nothing. Merge commits are exempt.
+
+## Calls made while writing
+
+- `semantic-release` runs once, as a dry run before the build. The tag and the release are created from
+  that result, because a second run could compute something else or refuse after another merge.
+- If `main` has already moved on when the version is computed, `semantic-release` refuses. The build then
+  keeps the last released version, and the deployment of the newer merge releases both changes.
+- Before the first release, such a build shows `0.0.0`.
+- The `conventionalcommits` preset is used: the default one ignores `feat!:`.
+- The commit check also covers the pull request title, which becomes the commit when squashing.
+  Line lengths in commit bodies are not checked.
