@@ -18,6 +18,7 @@ public sealed class WorkerApiTests(Postgres postgres) : IAsyncDisposable
 {
     private const string WorkerKey = "test-worker-key";
     private const string ClaimUrl = "/api/worker/claim?capacity=1";
+    private const string StopUrl = "/api/worker/stop";
     private const string HeartbeatUrl = "/api/worker/heartbeat";
     private const int MoreThanTheRateLimit = 150;
 
@@ -90,6 +91,8 @@ public sealed class WorkerApiTests(Postgres postgres) : IAsyncDisposable
     [InlineData(ClaimUrl, "wrong")]
     [InlineData(HeartbeatUrl, null)]
     [InlineData(HeartbeatUrl, "wrong")]
+    [InlineData(StopUrl, null)]
+    [InlineData(StopUrl, "wrong")]
     [InlineData("result", null)]
     [InlineData("result", "wrong")]
     public async Task Worker_endpoints_refuse_a_missing_or_wrong_key(string url, string? key)
@@ -276,6 +279,32 @@ public sealed class WorkerApiTests(Postgres postgres) : IAsyncDisposable
 
         await Assert.ThrowsAsync<WorkerUnavailableException>(() => call);
         Assert.False(Hub.IsAvailable);
+    }
+
+    [Fact]
+    public async Task Stop_ends_a_claimed_request_at_once()
+    {
+        var client = Start();
+        var call = Execute();
+        Assert.Single(await ClaimAsync(client, Ct));
+
+        var response = await client.PostAsync(StopUrl, null, Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await Assert.ThrowsAsync<WorkerUnavailableException>(() => call.WaitAsync(TimeSpan.FromSeconds(10), Ct));
+        Assert.Null(Hub.Status.LastSeenAt);
+    }
+
+    [Fact]
+    public async Task Stop_with_a_wrong_key_releases_nothing()
+    {
+        var client = Start(sentKey: "wrong");
+        var call = Execute();
+
+        await client.PostAsync(StopUrl, null, Ct);
+
+        Assert.False(call.IsCompleted);
+        Assert.True(Hub.IsAvailable);
     }
 
     [Fact]

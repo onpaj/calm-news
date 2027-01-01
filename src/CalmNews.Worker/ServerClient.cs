@@ -17,6 +17,9 @@ public interface IWorkerServer
 
     /// <returns>False when the server no longer wants the result.</returns>
     Task<bool> SendResultAsync(Guid id, WorkerResult result, CancellationToken ct);
+
+    /// <summary>The worker ends. The server releases everything it still expects from it.</summary>
+    Task StopAsync(CancellationToken ct);
 }
 
 public sealed class ServerClient(HttpClient http) : IWorkerServer
@@ -58,11 +61,9 @@ public sealed class ServerClient(HttpClient http) : IWorkerServer
         }
     }
 
-    public async Task HeartbeatAsync(CancellationToken ct)
-    {
-        using var response = await PostAsync("/api/worker/heartbeat", null, ct);
-        response.EnsureSuccessStatusCode();
-    }
+    public Task HeartbeatAsync(CancellationToken ct) => NotifyAsync("/api/worker/heartbeat", ct);
+
+    public Task StopAsync(CancellationToken ct) => NotifyAsync("/api/worker/stop", ct);
 
     public async Task<bool> SendResultAsync(Guid id, WorkerResult result, CancellationToken ct)
     {
@@ -78,6 +79,12 @@ public sealed class ServerClient(HttpClient http) : IWorkerServer
         return response.StatusCode == HttpStatusCode.NoContent
             ? true
             : throw new HttpRequestException("The server did not confirm the result.", null, response.StatusCode);
+    }
+
+    private async Task NotifyAsync(string path, CancellationToken ct)
+    {
+        using var response = await PostAsync(path, null, ct);
+        response.EnsureSuccessStatusCode();
     }
 
     private async Task<HttpResponseMessage> PostAsync(string path, HttpContent? content, CancellationToken ct)

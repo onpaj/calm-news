@@ -353,6 +353,86 @@ public sealed class WorkerLoopTests : IDisposable
     }
 
     [Fact]
+    public async Task Server_hears_about_the_stop_after_all_results()
+    {
+        _server.Add(Triage);
+        _server.Add(Triage);
+        var runner = new FakeRunner(NeverEnding);
+        var loop = Start(runner);
+        await Until(() => runner.Started == 2);
+
+        await StopAsync(loop);
+
+        Assert.Equal(["result", "result", "stop"], _server.Calls.TakeLast(3));
+        Assert.Single(_server.Calls, "stop");
+    }
+
+    [Fact]
+    public async Task Server_hears_about_the_stop_of_an_idle_worker()
+    {
+        var loop = Start(new FakeRunner(Answered));
+        await Until(() => _server.Claims.Count == 1);
+
+        await StopAsync(loop);
+
+        Assert.Equal(["claim", "stop"], _server.Calls);
+    }
+
+    [Fact]
+    public async Task Stop_waits_for_a_heartbeat_on_its_way()
+    {
+        var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var isAbandoned = false;
+        _server.OnHeartbeat = async ct =>
+        {
+            await arrival.Task;
+            isAbandoned = ct.IsCancellationRequested;
+        };
+        var loop = Start(new FakeRunner(Answered));
+        await PassAsync(HeartbeatPeriod);
+        await Until(() => _server.Heartbeats.Count == 1);
+
+        await _stop.CancelAsync();
+        Assert.DoesNotContain("stop", _server.Calls);
+        arrival.SetResult();
+        await Ended(loop);
+
+        Assert.False(isAbandoned);
+        Assert.Equal("stop", _server.Calls.Last());
+    }
+
+    [Fact]
+    public async Task Server_that_refused_the_key_is_not_told_about_the_stop()
+    {
+        _server.OnClaim = () => throw new WorkerSetupException("refused");
+
+        await Assert.ThrowsAsync<WorkerSetupException>(() => Ended(Start(new FakeRunner(Answered))));
+
+        Assert.DoesNotContain("stop", _server.Calls);
+    }
+
+    [Fact]
+    public async Task Failing_stop_is_logged_once_and_does_not_change_the_outcome()
+    {
+        _server.OnStop = () => throw new HttpRequestException("down");
+        var loop = Start(new FakeRunner(Answered));
+
+        await StopAsync(loop);
+
+        Assert.Equal("The server could not be told that the worker stopped: down", Assert.Single(_log));
+    }
+
+    [Fact]
+    public async Task Failing_stop_does_not_hide_why_the_worker_ended()
+    {
+        _server.OnStop = () => throw new WorkerSetupException("refused");
+        _server.Add(Triage);
+        var loop = Start(new FakeRunner((_, _) => throw new UnsafeCliException("not logged in")));
+
+        Assert.Equal("not logged in", (await Assert.ThrowsAsync<UnsafeCliException>(() => Ended(loop))).Message);
+    }
+
+    [Fact]
     public async Task Unexpected_exception_of_the_runner_is_an_error_and_the_loop_goes_on()
     {
         _server.Add(Triage with { User = "broken" });

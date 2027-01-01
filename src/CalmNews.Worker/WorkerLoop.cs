@@ -27,6 +27,7 @@ public sealed class WorkerLoop(IWorkerServer server, IClaudeRunner runner, int c
 
     private IReadOnlyList<Task> _jobs = [];
     private Exception? _fatal;
+    private volatile bool _isKeyRefused;
 
     /// <summary>Ends after a cancellation, once the server knows about every job.</summary>
     /// <exception cref="WorkerSetupException" />
@@ -37,6 +38,8 @@ public sealed class WorkerLoop(IWorkerServer server, IClaudeRunner runner, int c
         await using var cancellation = ct.Register(_stop.Cancel);
         await Task.WhenAll(GuardAsync(ClaimJobsAsync), GuardAsync(SendHeartbeatsAsync));
         await Task.WhenAll(_jobs);
+        // Last of all: a claim or a heartbeat after it would make the server count on this worker again.
+        await ReportStopAsync();
         if (_fatal is not null)
         {
             ExceptionDispatchInfo.Throw(_fatal);
@@ -62,8 +65,32 @@ public sealed class WorkerLoop(IWorkerServer server, IClaudeRunner runner, int c
 
     private void StopBecauseOf(Exception reason)
     {
+        if (reason is WorkerSetupException)
+        {
+            _isKeyRefused = true;
+        }
+
         Interlocked.CompareExchange(ref _fatal, reason, null);
         _stop.Cancel();
+    }
+
+    /// <summary>Releases also the jobs this worker never heard of, because the answer to the last claim was lost.</summary>
+    private async Task ReportStopAsync()
+    {
+        if (_isKeyRefused)
+        {
+            return;
+        }
+
+        try
+        {
+            await server.StopAsync(_giveUp.Token);
+        }
+        catch (Exception e)
+        {
+            // Must not hide why the worker ended.
+            log($"The server could not be told that the worker stopped: {e.Message}");
+        }
     }
 
     private async Task ClaimJobsAsync()
@@ -90,10 +117,11 @@ public sealed class WorkerLoop(IWorkerServer server, IClaudeRunner runner, int c
         while (true)
         {
             await Task.Delay(HeartbeatPeriod, time, _stop.Token);
-            await RetryAsync("Heartbeat", async ct =>
+            await RetryAsync("Heartbeat", async _ =>
             {
+                // Not cancelled by the stop: an abandoned heartbeat could reach the server after the report of the stop.
                 using var limit = new CancellationTokenSource(HeartbeatTimeout, time);
-                using var end = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, ct);
+                using var end = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, _giveUp.Token);
                 await server.HeartbeatAsync(end.Token);
                 return true;
             }, _stop.Token);

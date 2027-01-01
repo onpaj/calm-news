@@ -15,6 +15,7 @@ public class WorkerUnavailableException(string message) : Exception(message);
 public sealed class WorkerHub(TimeProvider time, bool isEnabled)
 {
     private const int ErrorsBeforeCoolDown = 3;
+    private const string StoppedMessage = "The local worker has stopped.";
 
     private static readonly TimeSpan SeenWindow = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan ClaimDeadline = TimeSpan.FromSeconds(60);
@@ -114,7 +115,7 @@ public sealed class WorkerHub(TimeProvider time, bool isEnabled)
                     break;
                 case { Response: null, Failure: { Kind: WorkerFailureKind.Stopped } stopped }:
                     _lastSeenAt = null;
-                    ReleaseUnclaimed("The local worker has stopped.");
+                    ReleaseUnclaimed(StoppedMessage);
                     pending.Fail(new WorkerUnavailableException(stopped.Message));
                     break;
                 case { Response: null, Failure: { } error }:
@@ -126,6 +127,25 @@ public sealed class WorkerHub(TimeProvider time, bool isEnabled)
             }
 
             return true;
+        }
+    }
+
+    /// <summary>
+    /// The worker has ended. It may not know about all of its requests, because the answer to its last claim can get lost,
+    /// so everything still open is released. That says nothing about the inputs.
+    /// </summary>
+    public void Stop()
+    {
+        lock (_gate)
+        {
+            _lastSeenAt = null;
+            ReleaseUnclaimed(StoppedMessage);
+            foreach (var pending in _claimed.Values)
+            {
+                pending.Fail(new WorkerUnavailableException(StoppedMessage));
+            }
+
+            _claimed.Clear();
         }
     }
 

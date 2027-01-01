@@ -20,6 +20,7 @@ public static class WorkerEndpoints
         var worker = app.MapGroup("/api/worker").AddEndpointFilter(Access.RequireWorker);
         worker.MapPost("/claim", ClaimAsync);
         worker.MapPost("/heartbeat", Heartbeat);
+        worker.MapPost("/stop", Stop);
         worker.MapPost("/results/{id:guid}", PostResultAsync);
     }
 
@@ -46,6 +47,13 @@ public static class WorkerEndpoints
     private static IResult Heartbeat(WorkerHub hub)
     {
         hub.Touch();
+        return Results.NoContent();
+    }
+
+    /// <summary>Does not touch the hub: a worker that has stopped must not count as connected.</summary>
+    private static IResult Stop(WorkerHub hub)
+    {
+        hub.Stop();
         return Results.NoContent();
     }
 

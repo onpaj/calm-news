@@ -464,6 +464,64 @@ public class WorkerHubTests
         }
     }
 
+    [Fact]
+    public async Task Stop_releases_every_open_request_and_refuses_late_results()
+    {
+        var claimed = Execute("claimed");
+        var job = await ClaimOne();
+        var unclaimed = Execute("unclaimed");
+
+        _hub.Stop();
+
+        await Assert.ThrowsAsync<WorkerUnavailableException>(() => claimed);
+        await Assert.ThrowsAsync<WorkerUnavailableException>(() => unclaimed);
+        Assert.False(_hub.Complete(job.Id, new WorkerResult(Answer)));
+        Assert.Equal(new WorkerStatus(true, false, null, null), _hub.Status);
+    }
+
+    [Fact]
+    public async Task Claim_after_a_stop_connects_the_worker_again()
+    {
+        _hub.Stop();
+
+        Assert.Empty(await _hub.ClaimAsync(1, NoWait, Ct));
+
+        Assert.True(_hub.IsAvailable);
+        await Succeed("user");
+    }
+
+    [Fact]
+    public async Task Stop_neither_adds_to_the_failures_in_a_row_nor_clears_them()
+    {
+        await Fail("a");
+        await Fail("b");
+        var open = Execute("c");
+        await ClaimOne();
+
+        _hub.Stop();
+        await Assert.ThrowsAsync<WorkerUnavailableException>(() => open);
+        _hub.Touch();
+
+        Assert.True(_hub.IsAvailable);
+        await Fail("d");
+        Assert.False(_hub.IsAvailable);
+    }
+
+    [Fact]
+    public async Task Result_during_a_stop_is_either_delivered_or_refused()
+    {
+        for (var round = 0; round < RaceRounds; round++)
+        {
+            var (_, hub) = NewHub();
+            var call = hub.ExecuteAsync(Request(), Ct);
+            var job = Assert.Single(await hub.ClaimAsync(1, NoWait, Ct));
+
+            var isAccepted = await Race(() => hub.Complete(job.Id, new WorkerResult(Answer)), hub.Stop);
+
+            await AssertEnded<WorkerUnavailableException>(call, isAccepted);
+        }
+    }
+
     private static (FakeTimeProvider Time, WorkerHub Hub) NewHub()
     {
         var time = new FakeTimeProvider();

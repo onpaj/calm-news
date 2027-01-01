@@ -29,6 +29,10 @@ internal sealed class FakeServer(TimeProvider time) : IWorkerServer
     public ConcurrentQueue<DateTimeOffset> Heartbeats { get; } = new();
     public ConcurrentQueue<(Guid Id, WorkerResult Result)> Results { get; } = new();
 
+
+    /// <summary>Names of all calls in the order in which they arrived.</summary>
+    public ConcurrentQueue<string> Calls { get; } = new();
+
     public Action OnClaim { get; set; } = () => { };
 
     /// <summary>Called when the jobs are already on their way to the worker.</summary>
@@ -37,6 +41,8 @@ internal sealed class FakeServer(TimeProvider time) : IWorkerServer
 
     /// <summary>Called after the result was recorded.</summary>
     public Func<WorkerResult, bool> OnResult { get; set; } = _ => true;
+
+    public Action OnStop { get; set; } = () => { };
 
     public Guid Add(LlmRequest request)
     {
@@ -47,6 +53,7 @@ internal sealed class FakeServer(TimeProvider time) : IWorkerServer
 
     public async Task<IReadOnlyList<WorkerJob>> ClaimAsync(int capacity, CancellationToken ct)
     {
+        Calls.Enqueue("claim");
         Claims.Enqueue((capacity, time.GetUtcNow()));
         OnClaim();
         await _jobs.Reader.WaitToReadAsync(ct);
@@ -58,6 +65,7 @@ internal sealed class FakeServer(TimeProvider time) : IWorkerServer
 
     public Task HeartbeatAsync(CancellationToken ct)
     {
+        Calls.Enqueue("heartbeat");
         Heartbeats.Enqueue(time.GetUtcNow());
         return OnHeartbeat(ct);
     }
@@ -65,8 +73,17 @@ internal sealed class FakeServer(TimeProvider time) : IWorkerServer
     public Task<bool> SendResultAsync(Guid id, WorkerResult result, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        Calls.Enqueue("result");
         Results.Enqueue((id, result));
         return Task.FromResult(OnResult(result));
+    }
+
+    public Task StopAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        Calls.Enqueue("stop");
+        OnStop();
+        return Task.CompletedTask;
     }
 }
 

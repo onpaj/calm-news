@@ -36,6 +36,17 @@ public class ServerClientTests
         Assert.Equal("/api/worker/heartbeat", Assert.Single(http.Requests).Message.RequestUri?.AbsolutePath);
     }
 
+    [Fact]
+    public async Task Says_that_the_worker_has_stopped()
+    {
+        var http = new StubHttp((HttpStatusCode.NoContent, ""));
+
+        await Client(http).StopAsync(Ct);
+
+        var (message, _) = Assert.Single(http.Requests);
+        Assert.Equal((HttpMethod.Post, "/api/worker/stop"), (message.Method, message.RequestUri?.AbsolutePath));
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.NoContent, true)]
     [InlineData(HttpStatusCode.NotFound, false)]
@@ -113,6 +124,7 @@ public class ServerClientTests
     [
         () => Client(new StubHttp((status, ""))).ClaimAsync(1, Ct),
         () => Client(new StubHttp((status, ""))).HeartbeatAsync(Ct),
+        () => Client(new StubHttp((status, ""))).StopAsync(Ct),
         () => Client(new StubHttp((status, ""))).SendResultAsync(Job.Id, Result, Ct),
     ];
 }

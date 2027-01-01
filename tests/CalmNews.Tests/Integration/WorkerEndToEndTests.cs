@@ -19,16 +19,11 @@ public sealed class WorkerEndToEndTests(Postgres postgres)
     [Fact]
     public async Task Worker_scores_and_reviews_through_the_real_endpoints()
     {
-        await using var app = new TestApp(postgres, new Dictionary<string, string>
-        {
-            ["Worker:Key"] = WorkerKey,
-            ["Pipeline:ApiFallback"] = "false",
-        });
+        await using var app = NewApp();
         app.World.Publish("ct24", "Povodně", 0, 8);
         using var http = app.CreateClient();
-        http.DefaultRequestHeaders.Add("X-Worker-Key", WorkerKey);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        var loop = new WorkerLoop(new ServerClient(http), new WorldRunner(app.World), 4, TimeProvider.System, _ => { }).RunAsync(stop.Token);
+        var loop = Start(app, http, concurrency: 4, stop.Token);
         await ConnectedAsync(app, loop);
 
         await app.Pipeline.CollectAsync(Ct);
@@ -42,6 +37,41 @@ public sealed class WorkerEndToEndTests(Postgres postgres)
             db.LlmUsage.Where(u => u.Stage != "embedding").Select(u => u.Stage).Order().ToListAsync(Ct)));
     }
 
+    [Fact]
+    public async Task Stopping_worker_releases_a_job_it_never_received()
+    {
+        await using var app = NewApp();
+        app.World.Publish("ct24", "Povodně", 0, at: app.World.Now.AddHours(-2));
+        app.World.Publish("ct24", "Volby", 1.5, at: app.World.Now.AddHours(-1));
+        var connection = new LosingConnection("Volby");
+        using var http = app.CreateDefaultClient(connection);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        // One at a time, so that the older article is finished before the other one gets lost.
+        var loop = Start(app, http, concurrency: 1, stop.Token);
+        await ConnectedAsync(app, loop);
+
+        var collecting = app.Pipeline.CollectAsync(Ct);
+        await connection.Lost.WaitAsync(Patience, Ct);
+        await stop.CancelAsync();
+        await loop.WaitAsync(Patience, Ct);
+        await collecting.WaitAsync(Patience, Ct);
+
+        var articles = await app.QueryAsync(db => db.Articles.AsNoTracking().OrderBy(a => a.PublishedAt).ToListAsync(Ct));
+        Assert.Equal([(ArticleStatus.Triaged, 0), (ArticleStatus.Clustered, 0)], articles.Select(a => (a.Status, a.Attempts)));
+    }
+
+    private TestApp NewApp() => new(postgres, new Dictionary<string, string>
+    {
+        ["Worker:Key"] = WorkerKey,
+        ["Pipeline:ApiFallback"] = "false",
+    });
+
+    private static Task Start(TestApp app, HttpClient http, int concurrency, CancellationToken ct)
+    {
+        http.DefaultRequestHeaders.Add("X-Worker-Key", WorkerKey);
+        return new WorkerLoop(new ServerClient(http), new WorldRunner(app.World), concurrency, TimeProvider.System, _ => { }).RunAsync(ct);
+    }
+
     private static async Task ConnectedAsync(TestApp app, Task loop)
     {
         var hub = app.Services.GetRequiredService<WorkerHub>();
@@ -51,6 +81,27 @@ public sealed class WorkerEndToEndTests(Postgres postgres)
         {
             if (loop.IsCompleted) await loop;
             await Task.Delay(10, patience.Token);
+        }
+    }
+
+    /// <summary>The server hands out the job with this title, but its answer never arrives.</summary>
+    private sealed class LosingConnection(string title) : DelegatingHandler
+    {
+        private readonly TaskCompletionSource _lost = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Lost => _lost.Task;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var response = await base.SendAsync(request, ct);
+            if ((await response.Content.ReadAsStringAsync(ct)).Contains(title, StringComparison.Ordinal))
+            {
+                response.Dispose();
+                _lost.TrySetResult();
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+
+            return response;
         }
     }
 
