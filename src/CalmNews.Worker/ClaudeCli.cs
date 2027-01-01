@@ -35,10 +35,39 @@ public sealed class ClaudeCli(string executable, string workingDirectory) : ICla
         _kill = kill ?? _kill;
     }
 
+    /// <exception cref="WorkerSetupException">The CLI cannot be started.</exception>
+    public async Task CheckAsync(CancellationToken ct)
+    {
+        using var process = new Process { StartInfo = StartInfo(["--version"]) };
+        try
+        {
+            process.Start();
+        }
+        catch (Win32Exception)
+        {
+            throw new WorkerSetupException("claude was not found on PATH");
+        }
+
+        try
+        {
+            await process.WaitForExitAsync(ct);
+            // Ctrl+C reaches the process as well.
+            ct.ThrowIfCancellationRequested();
+            if (process.ExitCode != 0)
+            {
+                throw new WorkerSetupException($"claude --version failed with exit code {process.ExitCode}");
+            }
+        }
+        finally
+        {
+            await StopAsync(process);
+        }
+    }
+
     public async Task<WorkerResult> RunAsync(LlmRequest request, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        using var process = new Process { StartInfo = StartInfo(request) };
+        using var process = new Process { StartInfo = StartInfo(ClaudeCommand.Arguments(request)) };
         try
         {
             process.Start();
@@ -70,9 +99,9 @@ public sealed class ClaudeCli(string executable, string workingDirectory) : ICla
         }
     }
 
-    private ProcessStartInfo StartInfo(LlmRequest request)
+    private ProcessStartInfo StartInfo(IReadOnlyList<string> arguments)
     {
-        var info = new ProcessStartInfo(executable, ClaudeCommand.Arguments(request))
+        var info = new ProcessStartInfo(executable, arguments)
         {
             WorkingDirectory = workingDirectory,
             RedirectStandardInput = true,

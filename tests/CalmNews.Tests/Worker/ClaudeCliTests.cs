@@ -32,6 +32,43 @@ public sealed class ClaudeCliTests : IDisposable
     }
 
     [Fact]
+    public async Task Check_runs_the_cli_without_the_secrets_of_the_worker()
+    {
+        const string name = "CALM_WORKER_KEY";
+        Environment.SetEnvironmentVariable(name, "x");
+        try
+        {
+            var cli = Cli("""[ "$*" = --version ] && [ -z "$CALM_WORKER_KEY" ]""");
+
+            await cli.CheckAsync(TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, null);
+        }
+    }
+
+    [Fact]
+    public async Task Missing_cli_is_a_setup_error()
+    {
+        var cli = new ClaudeCli(Path.Combine(_directory, "missing"), _directory);
+
+        var error = await Assert.ThrowsAsync<WorkerSetupException>(() => cli.CheckAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal("claude was not found on PATH", error.Message);
+    }
+
+    [Fact]
+    public async Task Broken_cli_is_a_setup_error()
+    {
+        var cli = Cli("exit 3");
+
+        var error = await Assert.ThrowsAsync<WorkerSetupException>(() => cli.CheckAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal("claude --version failed with exit code 3", error.Message);
+    }
+
+    [Fact]
     public async Task Text_survives_the_way_in_and_out()
     {
         var cli = Cli(Print(Init), "text=$(cat)", Echo("$text"));

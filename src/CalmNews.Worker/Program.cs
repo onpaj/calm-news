@@ -1,11 +1,76 @@
+using System.Collections;
+using System.Runtime.InteropServices;
+
 namespace CalmNews.Worker;
 
 // Not top-level statements: the tests see the internals of this project, and a second global Program would clash with the API's.
 internal static class Program
 {
-    private static int Main()
+    private static async Task<int> Main()
     {
-        Console.Error.WriteLine("The worker cannot talk to the server yet.");
-        return 1;
+        try
+        {
+            await RunAsync();
+            return 0;
+        }
+        catch (Exception e) when (e is WorkerSetupException or UnsafeCliException)
+        {
+            await Console.Error.WriteLineAsync(WorkerLog.Clean(e.Message));
+            return 1;
+        }
+    }
+
+    private static async Task RunAsync()
+    {
+        var settings = WorkerSettings.From(Variables());
+        using var stop = new CancellationTokenSource();
+        using var interrupt = StopOn(PosixSignal.SIGINT, stop);
+        using var termination = StopOn(PosixSignal.SIGTERM, stop);
+
+        // Empty, so that the CLI finds no files or settings of a project.
+        var directory = Directory.CreateTempSubdirectory("calm-worker-");
+        try
+        {
+            var cli = new ClaudeCli("claude", directory.FullName);
+            await cli.CheckAsync(stop.Token);
+            using var http = ServerClient.Connect(settings);
+            Log($"Working for {settings.Server.Authority}, up to {settings.Concurrency} requests at once. Ctrl+C stops.");
+            await new WorkerLoop(new ServerClient(http), cli, settings.Concurrency, TimeProvider.System, Log).RunAsync(stop.Token);
+            Log("Stopped.");
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            // Stopped before the work began.
+        }
+        finally
+        {
+            Delete(directory);
+        }
+    }
+
+    private static Dictionary<string, string> Variables() =>
+        Environment.GetEnvironmentVariables().Cast<DictionaryEntry>().ToDictionary(v => (string)v.Key, v => (string?)v.Value ?? "");
+
+    /// <summary>The first signal stops the worker in order, another one ends the process at once.</summary>
+    private static PosixSignalRegistration StopOn(PosixSignal signal, CancellationTokenSource stop) =>
+        PosixSignalRegistration.Create(signal, context =>
+        {
+            context.Cancel = !stop.IsCancellationRequested;
+            stop.Cancel();
+        });
+
+    private static void Log(string text) => Console.WriteLine(WorkerLog.Line(DateTimeOffset.Now, text));
+
+    private static void Delete(DirectoryInfo directory)
+    {
+        try
+        {
+            directory.Delete(recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Must not hide why the worker ended.
+            Log($"The temporary directory could not be deleted: {e.Message}");
+        }
     }
 }
