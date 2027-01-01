@@ -5,6 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/CalmNews.Eval/CalmNews.Eval.csproj" />
     <ProjectReference Include="../../src/CalmNews.Api/CalmNews.Api.csproj" />
+    <ProjectReference Include="../../src/CalmNews.Worker/CalmNews.Worker.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
@@ -12,5 +13,8 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Worker/Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

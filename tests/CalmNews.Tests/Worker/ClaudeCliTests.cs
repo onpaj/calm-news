@@ -1,0 +1,225 @@
+using System.Diagnostics;
+using System.Runtime.Versioning;
+using CalmNews.Core;
+using CalmNews.Core.Llm;
+using CalmNews.Worker;
+
+namespace CalmNews.Tests.Worker;
+
+/// <summary>A shell script stands in for the CLI, which CI does not have.</summary>
+[UnsupportedOSPlatform("windows")]
+public sealed class ClaudeCliTests : IDisposable
+{
+    private const string Init = """{"type":"system","subtype":"init","apiKeySource":"none","tools":["StructuredOutput"],"mcp_servers":[]}""";
+    private const string Assistant = """{"type":"assistant","message":{"content":[]}}""";
+    private const string Result = """{"type":"result","is_error":false,"structured_output":{"a":1},"modelUsage":{}}""";
+
+    private static readonly TimeSpan Prompt = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan ShortTimeout = TimeSpan.FromSeconds(2);
+
+    private static readonly LlmRequest Request = new("claude-haiku-5-5", "low", 4096, "Jsi editor.", "Ahoj", Schema.Object());
+
+    private readonly string _directory = Directory.CreateTempSubdirectory("calm-worker-").FullName;
+
+    public void Dispose()
+    {
+        foreach (var file in Directory.GetFiles(_directory, "*.pid"))
+        {
+            Running(file)?.Kill();
+        }
+
+        Directory.Delete(_directory, recursive: true);
+    }
+
+    [Fact]
+    public async Task Text_survives_the_way_in_and_out()
+    {
+        var cli = Cli(Print(Init), "text=$(cat)", Echo("$text"));
+
+        var result = await cli.RunAsync(Request with { User = "Příliš žluťoučký kůň" }, TestContext.Current.CancellationToken);
+
+        Assert.Equal("""{"a":"Příliš žluťoučký kůň"}""", result.Response?.Text);
+    }
+
+    [Fact]
+    public async Task Arguments_arrive_unchanged_including_empty_ones()
+    {
+        var cli = Cli("""printf '%s\n' "$@" > arguments""", Print(Init), Print(Result));
+
+        await cli.RunAsync(Request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ClaudeCommand.Arguments(Request), await File.ReadAllLinesAsync(
+            Path.Combine(_directory, "arguments"), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Environment_of_the_worker_stays_out_of_the_process()
+    {
+        const string name = "CALM_NEWS_TEST_SECRET";
+        Environment.SetEnvironmentVariable(name, "x");
+        try
+        {
+            var cli = Cli(Print(Init), Echo("${CALM_NEWS_TEST_SECRET:-dropped}"));
+
+            var result = await cli.RunAsync(Request, TestContext.Current.CancellationToken);
+
+            Assert.Equal("""{"a":"dropped"}""", result.Response?.Text);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, null);
+        }
+    }
+
+    [Fact]
+    public async Task Large_input_and_output_do_not_block_each_other()
+    {
+        var cli = Cli(
+            Print(Init), "i=0", "while [ $i -lt 3000 ]; do", Print(new string('x', 100)), "i=$((i+1))", "done", "cat > /dev/null", Print(Result));
+
+        var result = await cli.RunAsync(Request with { User = new string('u', 1_000_000) }, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(result.Response);
+    }
+
+    [Fact]
+    public async Task Input_that_nobody_reads_does_not_hide_the_answer()
+    {
+        var cli = Cli(Print(Init), Print(Result));
+
+        var result = await cli.RunAsync(Request with { User = new string('u', 1_000_000) }, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(result.Response);
+    }
+
+    [Fact]
+    public async Task Wrong_setup_is_killed_at_once()
+    {
+        var cli = Cli(Print(Init.Replace("none", "ANTHROPIC_API_KEY")), "sleep 30");
+        var clock = Stopwatch.StartNew();
+
+        await Assert.ThrowsAsync<UnsafeCliException>(() => cli.RunAsync(Request, TestContext.Current.CancellationToken));
+
+        Assert.True(clock.Elapsed < Prompt);
+    }
+
+    [Fact]
+    public async Task Model_working_before_the_setup_was_checked_is_killed()
+    {
+        var cli = Cli(Print(Assistant), "sleep 30");
+
+        await Assert.ThrowsAsync<UnsafeCliException>(() => cli.RunAsync(Request, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Cancelling_leaves_no_process_behind()
+    {
+        var cli = Cli(Print(Init), "echo $$ > shell.pid", "sleep 30 &", "echo $! > sleep.pid", "touch ready", "wait");
+        using var cancellation = new CancellationTokenSource();
+        var run = cli.RunAsync(Request, cancellation.Token);
+        await UntilAsync(() => File.Exists(Path.Combine(_directory, "ready")));
+        var clock = Stopwatch.StartNew();
+
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        Assert.True(clock.Elapsed < Prompt);
+        await UntilAsync(() => Directory.GetFiles(_directory, "*.pid").All(f => Running(f) is null));
+    }
+
+    [Fact]
+    public async Task Orphan_holding_the_pipes_does_not_block_cancelling()
+    {
+        var cli = Cli(Print(Init), "(sleep 30 & echo $! > orphan.pid)", "touch ready", "sleep 30");
+        using var cancellation = new CancellationTokenSource();
+        var run = cli.RunAsync(Request, cancellation.Token);
+        await UntilAsync(() => File.Exists(Path.Combine(_directory, "ready")));
+        var clock = Stopwatch.StartNew();
+
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        Assert.True(clock.Elapsed < Prompt);
+    }
+
+    [Fact]
+    public async Task Orphan_holding_the_pipes_does_not_cost_the_answer()
+    {
+        var cli = Cli(ShortTimeout, Print(Init), "(sleep 30 & echo $! > orphan.pid)", Print(Assistant), Print(Result));
+
+        var result = await cli.RunAsync(Request, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(result.Response);
+    }
+
+    [Fact]
+    public async Task Cli_that_fails_to_start_working_is_a_limit_with_its_error_output()
+    {
+        var cli = Cli("echo 'unknown option' >&2", "exit 1");
+
+        var result = await cli.RunAsync(Request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(WorkerFailureKind.Limit, result.Failure?.Kind);
+        Assert.Contains("unknown option", result.Failure?.Message);
+    }
+
+    [Fact]
+    public async Task Missing_executable_is_a_limit()
+    {
+        var cli = new ClaudeCli(Path.Combine(_directory, "missing"), _directory);
+
+        var result = await cli.RunAsync(Request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(WorkerFailureKind.Limit, result.Failure?.Kind);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"system","subtype":"api_retry"}""", WorkerFailureKind.Limit)]
+    [InlineData(Assistant, WorkerFailureKind.Error)]
+    public async Task Timeout_blames_the_input_only_when_the_model_worked_on_it(string message, WorkerFailureKind expected)
+    {
+        var cli = Cli(ShortTimeout, Print(Init), Print(message), "sleep 30");
+
+        var result = await cli.RunAsync(Request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, result.Failure?.Kind);
+    }
+
+    private static string Print(string line) => $"printf '%s\\n' '{line}'";
+
+    private static string Echo(string expression) =>
+        $$$"""printf '{"type":"result","is_error":false,"structured_output":{"a":"%s"}}\n' "{{{expression}}}" """;
+
+    private ClaudeCli Cli(params string[] script) => new(Executable(script), _directory);
+
+    private ClaudeCli Cli(TimeSpan timeout, params string[] script) => new(Executable(script), _directory, timeout);
+
+    private string Executable(string[] script)
+    {
+        var path = Path.Combine(_directory, "claude");
+        File.WriteAllText(path, string.Join('\n', ["#!/bin/sh", .. script, ""]));
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return path;
+    }
+
+    private static Process? Running(string pidFile)
+    {
+        try
+        {
+            return Process.GetProcessById(int.Parse(File.ReadAllText(pidFile)));
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static async Task UntilAsync(Func<bool> condition)
+    {
+        using var deadline = new CancellationTokenSource(Prompt);
+        while (!condition())
+        {
+            await Task.Delay(20, deadline.Token);
+        }
+    }
+}

@@ -4,7 +4,10 @@ namespace CalmNews.Core.Llm;
 
 public record WorkerJob(Guid Id, LlmRequest Request);
 
-/// <summary>Stopped means the worker is shutting down.</summary>
+/// <summary>
+/// Limit means the subscription or the CLI cannot work for now; it says nothing about the input.
+/// Stopped means the worker is shutting down.
+/// </summary>
 public enum WorkerFailureKind { Limit, Error, Stopped }
 
 public record WorkerFailure(WorkerFailureKind Kind, string Message, DateTimeOffset? RetryAt = null);
