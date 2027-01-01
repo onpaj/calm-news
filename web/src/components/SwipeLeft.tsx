@@ -29,6 +29,7 @@ export function SwipeLeft({ label, onSwipe, children }: { label: string; onSwipe
     // A second finger is ignored. A primary pointer replaces a drag whose end never arrived.
     if (drag.current && !event.isPrimary) return
     allowClicks()
+    setOffset(0)
     const isDraggable = event.pointerType === 'touch' || event.pointerType === 'pen'
     drag.current = isDraggable ? { pointerId: event.pointerId, x: event.clientX, y: event.clientY } : null
   }

@@ -182,6 +182,15 @@ test('button marks an event read with the label seen and removes it', async () =
   expect([url, init!.method, JSON.parse(init!.body as string)]).toEqual(['/api/events/7/read', 'PUT', { verdict: 'disputed' }])
 })
 
+test('section disappears with its last unread event', async () => {
+  const events = [{ ...event, id: 1, title: 'Hokej', category: 'sport' }, event]
+  open('/', { 'GET /api/events': [200, events], 'PUT /api/events/1/read': [204, null] })
+  const sport = await screen.findByRole('region', { name: 'Sport' })
+  await userEvent.click(within(sport).getByRole('button', { name: 'Přečteno' }))
+  expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['Ekonomika'])
+  expect(screen.getByRole('link', { name: event.title })).toBeTruthy()
+})
+
 test('event returns when the server refuses', async () => {
   open('/', { 'GET /api/events': [200, [event]], 'PUT /api/events/7/read': [500, null] })
   await userEvent.click(await screen.findByRole('button', { name: 'Přečteno' }))
@@ -338,7 +347,7 @@ test('a click without a pointer opens the detail once the drag is over', async (
 })
 
 test('content follows the finger over a labelled strip', async () => {
-  open('/', { ...markRoutes })
+  const fetchMock = open('/', { ...markRoutes })
   const article = await screen.findByRole('article')
   fireEvent.pointerDown(article, { pointerId: 1, pointerType: 'pen', clientX: 300, clientY: 100 })
   fireEvent.pointerMove(article, { pointerId: 1, pointerType: 'pen', clientX: 250, clientY: 100 })
@@ -352,6 +361,21 @@ test('content follows the finger over a labelled strip', async () => {
   fireEvent.pointerMove(article, { pointerId: 1, pointerType: 'pen', clientX: 100, clientY: 100 })
   fireEvent.pointerCancel(article, { pointerId: 1, pointerType: 'pen' })
   expect(article.parentElement!.style.transform).toBe('')
+  expect(wasMarked(fetchMock)).toBe(false)
+})
+
+test('a mouse press during a swipe returns the content to its place', async () => {
+  const fetchMock = open('/', { ...markRoutes })
+  const article = await screen.findByRole('article')
+  const finger = { pointerId: 1, pointerType: 'touch', isPrimary: true, clientY: 100 }
+  fireEvent.pointerDown(article, { ...finger, clientX: 300 })
+  fireEvent.pointerMove(article, { ...finger, clientX: 150 })
+
+  fireEvent.pointerDown(article, { pointerId: 2, pointerType: 'mouse', isPrimary: true, clientX: 300, clientY: 100 })
+
+  expect(article.parentElement!.style.transform).toBe('')
+  fireEvent.pointerUp(article, { ...finger, clientX: 150 })
+  expect(wasMarked(fetchMock)).toBe(false)
 })
 
 test('a second finger neither disturbs nor completes a drag', async () => {

@@ -398,6 +398,30 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Read_event_makes_room_for_the_fourth_one_in_its_section()
+    {
+        var client = await ReaderOfEconomyAndSportAsync(Profile(order: ["sport", "economy"]));
+        var economy = Ids(await GetAsync(client, "/api/events"))[1];
+
+        await MarkAsync(client, economy);
+
+        Assert.Equal([("sport", 5.5), ("economy", 8), ("economy", 7), ("economy", 6)], await ListAsync(client, "/api/events"));
+    }
+
+    [Fact]
+    public async Task Sections_with_read_events_keep_their_order()
+    {
+        var client = await ReaderOfEconomyAndSportAsync(Profile(order: ["sport", "economy"]));
+        var before = Ids(await GetAsync(client, "/api/events"));
+        await MarkAsync(client, before[1]);
+
+        var all = (await GetAsync(client, "/api/events?includeRead=true"))!;
+
+        Assert.Equal(before, Ids(all));
+        Assert.Equal([false, true, false, false], all.AsArray().Select(e => (bool)e!["isRead"]!));
+    }
+
+    [Fact]
     public async Task Read_event_comes_back_when_its_label_changes()
     {
         await PublishAsync();
