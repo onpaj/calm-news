@@ -40,6 +40,19 @@ public class EventSummaryDto
     }
 }
 
+/// <summary>Apart from the summary, which MCP also returns and where read marks play no part.</summary>
+public class ListedEventDto : EventSummaryDto
+{
+    public bool IsRead { get; set; }
+
+    public static ListedEventDto From(Cluster c, bool isRead)
+    {
+        var dto = Fill(new ListedEventDto(), c);
+        dto.IsRead = isRead;
+        return dto;
+    }
+}
+
 public class EventDetailDto : EventSummaryDto
 {
     public ReviewDto? Review { get; set; }

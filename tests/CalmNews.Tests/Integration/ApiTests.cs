@@ -46,6 +46,11 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
 
     private async Task<long> FirstEventIdAsync(HttpClient client) => (long)(await GetAsync(client, "/api/events"))![0]!["id"]!;
 
+    private static async Task MarkAsync(HttpClient client, long id, string? verdict = null) =>
+        (await client.PutAsJsonAsync($"/api/events/{id}/read", new { verdict }, Ct)).EnsureSuccessStatusCode();
+
+    private static long[] Ids(JsonNode? list) => [.. list!.AsArray().Select(e => (long)e!["id"]!)];
+
     [Theory]
     [InlineData("/api/events")]
     [InlineData("/api/events/1")]
@@ -227,6 +232,20 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Digest_and_feed_ignore_read_marks()
+    {
+        await PublishAsync();
+        var (client, key) = await ReaderAsync();
+        await MarkAsync(client, await FirstEventIdAsync(client));
+        _app.World.Now = _app.World.Now.AddHours(2);
+        await _app.Pipeline.DigestAsync(Ct);
+
+        var xml = await _app.CreateClient().GetStringAsync($"/feed.xml?profile={key}", Ct);
+
+        Assert.Contains("Věcně: Povodně", xml);
+    }
+
+    [Fact]
     public async Task Status_reports_sources_and_spending()
     {
         await PublishAsync();
@@ -345,5 +364,69 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
         (await client.DeleteAsync("/api/profile", Ct)).EnsureSuccessStatusCode();
 
         Assert.Equal(0, await _app.QueryAsync(db => db.EventReads.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Read_event_is_hidden_for_its_reader_until_asked_for()
+    {
+        await PublishAsync();
+        var (reader, _) = await ReaderAsync();
+        var (other, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(reader);
+
+        await MarkAsync(reader, id);
+
+        Assert.Empty((await GetAsync(reader, "/api/events"))!.AsArray());
+        var all = (await GetAsync(reader, "/api/events?includeRead=true&minSignificance=1"))!.AsArray();
+        Assert.Equal(2, all.Count);
+        Assert.All(all, e => Assert.Equal((long)e!["id"]! == id, (bool)e["isRead"]!));
+        Assert.Equal([id], Ids(await GetAsync(other, "/api/events")));
+        Assert.False((bool)(await GetAsync(other, "/api/events"))![0]!["isRead"]!);
+    }
+
+    [Fact]
+    public async Task Read_event_makes_room_for_the_next_one()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var top = await FirstEventIdAsync(client);
+
+        await MarkAsync(client, top);
+
+        var next = Assert.Single(Ids(await GetAsync(client, "/api/events?limit=1&minSignificance=1")));
+        Assert.NotEqual(top, next);
+    }
+
+    [Fact]
+    public async Task Read_event_comes_back_when_its_label_changes()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(client);
+        await MarkAsync(client, id);
+
+        await _app.Pipeline.ReviewAsync(Ct);   // the event becomes "confirmed"
+
+        var listed = Assert.Single((await GetAsync(client, "/api/events"))!.AsArray());
+        Assert.False((bool)listed!["isRead"]!);
+
+        await MarkAsync(client, id, "developing");   // a label the reader saw before it changed
+        Assert.Single((await GetAsync(client, "/api/events"))!.AsArray());
+
+        await MarkAsync(client, id, "confirmed");
+        Assert.Empty((await GetAsync(client, "/api/events"))!.AsArray());
+    }
+
+    [Fact]
+    public async Task Search_finds_read_events_too()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(client);
+        await MarkAsync(client, id);
+
+        var found = Assert.Single((await GetAsync(client, "/api/events?q=povod"))!.AsArray());
+
+        Assert.True((bool)found!["isRead"]!);
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Xml.Linq;
 using CalmNews.Core.Triage;
 using CalmNews.Infrastructure.Data;
@@ -27,24 +28,28 @@ public static class EventEndpoints
 
     private static async Task<IResult> ListAsync(
         HttpContext http, EventQuery query, TimeProvider time, DateTimeOffset? from, DateTimeOffset? to, string? category,
-        double? minSignificance, double? maxSensationalism, string? q, int? limit, CancellationToken ct)
+        double? minSignificance, double? maxSensationalism, string? q, int? limit, bool? includeRead, CancellationToken ct)
     {
         if (category is not null && !TriageCategories.All.Contains(category)) return Results.BadRequest("Neznámá kategorie.");
         var end = to ?? time.GetUtcNow();
         var start = from ?? end - DefaultPeriod;
         if (start > end || end - start > MaxPeriod) return Results.BadRequest($"Období musí mít 0–{MaxPeriod.Days} dní.");
 
-        var own = http.CurrentProfile().Thresholds;
+        var profile = http.CurrentProfile();
+        var own = profile.Thresholds;
         var thresholds = own with
         {
             MinSignificance = minSignificance ?? own.MinSignificance,
             MaxSensationalism = maxSensationalism ?? own.MaxSensationalism,
         };
-        var filter = new EventFilter(start, end, thresholds, category, q);
+        // Someone searching wants to find an event again, read or not.
+        var hideRead = includeRead != true && string.IsNullOrWhiteSpace(q);
+        var filter = new EventFilter(start, end, thresholds, category, q, hideRead ? profile.Id : null);
         var found = category is null && string.IsNullOrWhiteSpace(q)
             ? await OverviewAsync(query, filter, limit, ct)
             : await query.FindAsync(filter, Math.Clamp(limit ?? DefaultEvents, 1, MaxEvents), ct);
-        return Results.Ok(found.Select(EventSummaryDto.From));
+        var read = hideRead ? FrozenSet<long>.Empty : await query.ReadIdsAsync(profile.Id, [.. found.Select(c => c.Id)], ct);
+        return Results.Ok(found.Select(c => ListedEventDto.From(c, read.Contains(c.Id))));
     }
 
     /// <summary>Section by section. Only a limit that was asked for shortens it: the sections are capped already.</summary>
