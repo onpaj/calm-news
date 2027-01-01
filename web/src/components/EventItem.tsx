@@ -3,6 +3,7 @@ import type { EventSummary } from '../api'
 import { categoryLabel, sourceCount } from '../labels'
 import { Moon, VerdictLabel } from './Moon'
 import { SwipeLeft } from './SwipeLeft'
+import { META_BUTTON_CLASS, TopicActions, useTopicActions } from './TopicActions'
 
 interface EventItemProps {
   event: EventSummary
@@ -13,7 +14,8 @@ interface EventItemProps {
 
 export function EventItem({ event, isInSection, onToggleRead }: EventItemProps) {
   const Title = isInSection ? 'h3' : 'h2'
-  const titleId = `udalost-${event.id}`
+  const topicActions = useTopicActions(event)
+  const { titleId } = topicActions
   const toggleLabel = event.isRead ? 'Vrátit mezi nepřečtené' : 'Přečteno'
   // Not the line with the label: its warning colour would be too faint to read.
   const dimmed = event.isRead ? 'opacity-70' : ''
@@ -40,15 +42,10 @@ export function EventItem({ event, isInSection, onToggleRead }: EventItemProps) 
               <VerdictLabel verdict={event.verdict} /> · {sourceCount(event.sourceCount)}
               {!isInSection && ` · ${categoryLabel(event.category)}`}
             </p>
-            {/* Above the stretched link, otherwise a click would open the detail. */}
-            <button
-              type="button"
-              aria-describedby={titleId}
-              onClick={onToggleRead}
-              className="relative z-10 cursor-pointer py-1 text-ink underline decoration-line underline-offset-4 hover:decoration-ink"
-            >
+            <button type="button" aria-describedby={titleId} onClick={onToggleRead} className={META_BUTTON_CLASS}>
               {toggleLabel}
             </button>
+            {event.topics.length > 0 && <TopicActions actions={topicActions} />}
           </div>
         </div>
       </article>

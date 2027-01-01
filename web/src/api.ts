@@ -12,6 +12,8 @@ export interface EventSummary {
   verdict: Verdict | null
   lastArticleAt: string
   isRead: boolean
+  /** The keywords that "more" and "less" would move. */
+  topics: string[]
 }
 
 export interface Claim {
@@ -20,7 +22,8 @@ export interface Claim {
   sources: string[]
 }
 
-export interface EventDetail extends EventSummary {
+/** The detail of an event comes without its topics. */
+export interface EventDetail extends Omit<EventSummary, 'topics'> {
   review: {
     claims: Claim[]
     context: string
@@ -55,6 +58,8 @@ export interface TopicLevel {
   keyword: string
   level: number
 }
+
+export type Direction = 'more' | 'less'
 
 export class ApiError extends Error {
   constructor(
@@ -95,6 +100,7 @@ export const api = {
   event: (id: string) => request<EventDetail>(`/api/events/${encodeURIComponent(id)}`),
   markRead: (id: number, verdict: Verdict | null) => request<void>(`/api/events/${id}/read`, 'PUT', { verdict }),
   markUnread: (id: number) => request<void>(`/api/events/${id}/read`, 'DELETE'),
+  prefer: (id: number, direction: Direction) => request<TopicLevel[]>(`/api/events/${id}/preference`, 'POST', { direction }),
   profile: () => request<Profile>('/api/profile'),
   saveProfile: (profile: Profile) => request<Profile>('/api/profile', 'PUT', profile),
   deleteProfile: () => request<void>('/api/profile', 'DELETE'),

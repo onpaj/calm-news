@@ -3,12 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { App } from './App'
-import type { EventDetail, Profile } from './api'
+import type { EventDetail, EventSummary, Profile } from './api'
 import { CATEGORIES } from './labels'
 
-const event: EventDetail = {
+const event: EventDetail & EventSummary = {
   id: 7, title: 'Vláda schválila rozpočet', summary: 'Shrnutí.', category: 'economy', significance: 7, sourceCount: 3, articleCount: 4,
-  verdict: 'disputed', lastArticleAt: '2027-01-04T05:00:00Z', isRead: false,
+  verdict: 'disputed', lastArticleAt: '2027-01-04T05:00:00Z', isRead: false, topics: ['hokej', 'sparta praha'],
   review: {
     claims: [{ text: 'Schodek klesne.', status: 'reported', sources: ['https://www.urad.cz/tz', 'javascript:alert(1)'] }],
     context: 'Kontext', unknowns: '', primarySourceUrl: null, hypeScore: 2, confidence: 'high', sources: [], createdAt: '2027-01-04T05:10:00Z',
@@ -562,4 +562,176 @@ test('settings keep working when learned topics fail to load', async () => {
   expect(screen.queryByText(/Zatím nic/)).toBeNull()
   await userEvent.click(screen.getByRole('button', { name: 'Uložit nastavení' }))
   expect(await screen.findByText('Uloženo.')).toBeTruthy()
+})
+
+const TOPICS_BUTTON = 'Více nebo méně takových'
+const PREFER_FAILED = 'Nepodařilo se to uložit. Zkus to znovu.'
+const PREFER = 'POST /api/events/7/preference'
+const lessAnswer = [{ keyword: 'hokej', level: -1 }, { keyword: 'sparta praha', level: -1 }]
+const moreAnswer = [{ keyword: 'hokej', level: 1 }, { keyword: 'sparta praha', level: 1 }]
+
+function openTopics(routes: Record<string, Reply | (() => Promise<Reply>)> = {}) {
+  return open('/', { 'GET /api/events': [200, [event]], [PREFER]: [200, lessAnswer], ...routes })
+}
+
+const button = (name: string) => screen.getByRole('button', { name })
+const queryButton = (name: string) => screen.queryByRole('button', { name })
+const posts = (fetchMock: ReturnType<typeof open>) => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+
+async function choose(name: 'Více takových' | 'Méně takových') {
+  await userEvent.click(await screen.findByRole('button', { name: TOPICS_BUTTON }))
+  await userEvent.click(button(name))
+}
+
+/** A reply the test sends when it wants to. */
+function heldReply() {
+  let send: (reply: Reply) => void = () => {}
+  const reply = new Promise<Reply>((resolve) => (send = resolve))
+  return { route: () => reply, answer: (status: number, body: unknown) => act(async () => send([status, body])) }
+}
+
+test('reader asks for less of an event and takes it back', async () => {
+  const fetchMock = openTopics()
+  await userEvent.click(await screen.findByRole('button', { name: TOPICS_BUTTON }))
+  await userEvent.click(button('Méně takových'))
+  expect((await screen.findByText('Příště méně: hokej, sparta praha.')).getAttribute('role')).toBe('status')
+  expect(JSON.parse(fetchMock.mock.calls.at(-1)![1]!.body as string)).toEqual({ direction: 'less' })
+  expect(screen.getByRole('link', { name: event.title })).toBeTruthy()
+  expect(queryButton(TOPICS_BUTTON)).toBeNull()
+
+  await userEvent.click(button('Zpět'))
+  expect(await screen.findByRole('button', { name: TOPICS_BUTTON })).toBeTruthy()
+  expect(JSON.parse(fetchMock.mock.calls.at(-1)![1]!.body as string)).toEqual({ direction: 'more' })
+  expect(screen.queryByText(/Příště/)).toBeNull()
+  // The list is not loaded again.
+  expect(fetchMock.mock.calls.filter(([url]) => url === '/api/events')).toHaveLength(1)
+})
+
+test('nothing is claimed when the server refuses the action', async () => {
+  openTopics({ [PREFER]: [500, null] })
+  await choose('Více takových')
+
+  expect((await screen.findByRole('alert')).textContent).toBe(PREFER_FAILED)
+  expect(screen.queryByText(/Příště/)).toBeNull()
+  expect(button(TOPICS_BUTTON).getAttribute('aria-expanded')).toBe('false')
+  await userEvent.click(button(TOPICS_BUTTON))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(button('Méně takových')).toBeTruthy()
+})
+
+test('event without topics offers no actions', async () => {
+  openTopics({ 'GET /api/events': [200, [{ ...event, topics: [] }]] })
+  expect(await screen.findByRole('button', { name: 'Přečteno' })).toBeTruthy()
+  expect(queryButton(TOPICS_BUTTON)).toBeNull()
+})
+
+test('the menu closes without sending anything', async () => {
+  const fetchMock = openTopics()
+  const toggle = await screen.findByRole('button', { name: TOPICS_BUTTON })
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+
+  await userEvent.click(toggle)
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  await userEvent.click(toggle)
+
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(queryButton('Více takových')).toBeNull()
+  expect(queryButton('Méně takových')).toBeNull()
+  expect(posts(fetchMock)).toHaveLength(0)
+})
+
+test('every action says which event it belongs to', async () => {
+  openTopics()
+  const describedBy = (name: string) => document.getElementById(button(name).getAttribute('aria-describedby')!)!.textContent
+  await userEvent.click(await screen.findByRole('button', { name: TOPICS_BUTTON }))
+  for (const name of [TOPICS_BUTTON, 'Více takových', 'Méně takových']) {
+    expect(describedBy(name)).toBe(event.title)
+    expect(button(name).getAttribute('type')).toBe('button')
+  }
+
+  await userEvent.click(button('Méně takových'))
+  await screen.findByRole('button', { name: 'Zpět' })
+  expect(describedBy('Zpět')).toBe(event.title)
+})
+
+test('a failing return claims nothing', async () => {
+  const replies: Reply[] = [[200, moreAnswer], [500, null]]
+  openTopics({ [PREFER]: async () => replies.shift()! })
+  await choose('Více takových')
+  expect(await screen.findByText('Příště více: hokej, sparta praha.')).toBeTruthy()
+
+  await userEvent.click(button('Zpět'))
+
+  expect((await screen.findByRole('alert')).textContent).toBe(PREFER_FAILED)
+  expect(screen.queryByText(/Příště/)).toBeNull()
+  expect(queryButton('Zpět')).toBeNull()
+  expect(button(TOPICS_BUTTON)).toBeTruthy()
+})
+
+test('an answer that moved nothing claims nothing', async () => {
+  openTopics({ [PREFER]: [200, []] })
+  await choose('Méně takových')
+
+  expect(await screen.findByRole('button', { name: TOPICS_BUTTON })).toBeTruthy()
+  expect(queryButton('Méně takových')).toBeNull()
+  expect(screen.queryByText(/Příště/)).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('a second tap while the server has not answered sends nothing', async () => {
+  const first = heldReply()
+  const second = heldReply()
+  const replies = [first, second]
+  const fetchMock = openTopics({ [PREFER]: () => replies.shift()!.route() })
+  await choose('Méně takových')
+  await userEvent.click(button('Méně takových'))
+  await userEvent.click(button('Více takových'))
+  await userEvent.click(button(TOPICS_BUTTON))
+  expect(posts(fetchMock)).toHaveLength(1)
+
+  await first.answer(200, lessAnswer)
+  await userEvent.dblClick(button('Zpět'))
+  expect(posts(fetchMock)).toHaveLength(2)
+
+  await second.answer(200, moreAnswer)
+  expect(button(TOPICS_BUTTON)).toBeTruthy()
+})
+
+test('focus follows what the reader does', async () => {
+  openTopics()
+  const toggle = await screen.findByRole('button', { name: TOPICS_BUTTON })
+  expect(document.activeElement).toBe(document.body)
+
+  // Closing with focus inside the menu. Unlike userEvent, fireEvent does not focus what it clicks, like a mouse in Safari.
+  await userEvent.click(toggle)
+  button('Méně takových').focus()
+  fireEvent.click(toggle)
+  expect(document.activeElement).toBe(toggle)
+
+  await choose('Méně takových')
+  expect(document.activeElement).toBe(await screen.findByRole('button', { name: 'Zpět' }))
+
+  await userEvent.click(button('Zpět'))
+  expect(document.activeElement).toBe(await screen.findByRole('button', { name: TOPICS_BUTTON }))
+})
+
+test('focus returns to the button after a failure', async () => {
+  openTopics({ [PREFER]: [500, null] })
+  await choose('Méně takových')
+
+  await screen.findByRole('alert')
+  expect(document.activeElement).toBe(button(TOPICS_BUTTON))
+})
+
+test('a late answer does not take focus away from elsewhere', async () => {
+  const held = heldReply()
+  openTopics({ [PREFER]: held.route })
+  await choose('Méně takových')
+  const search = screen.getByLabelText('Hledat v událostech')
+  search.focus()
+
+  await held.answer(200, lessAnswer)
+
+  expect(button('Zpět')).toBeTruthy()
+  expect(document.activeElement).toBe(search)
 })
