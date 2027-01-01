@@ -4,7 +4,10 @@ using System.Text;
 using System.Text.Json.Nodes;
 using CalmNews.Core;
 using CalmNews.Core.Llm;
+using CalmNews.Infrastructure.Data;
 using CalmNews.Infrastructure.Llm;
+using CalmNews.Infrastructure.Pipeline;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -19,7 +22,7 @@ public sealed class WorkerApiTests(Postgres postgres) : IAsyncDisposable
     private const int MoreThanTheRateLimit = 150;
 
     private static readonly string ResultUrl = $"/api/worker/results/{Guid.NewGuid()}";
-    private static readonly LlmResponse Response = new("end_turn", "Žluťoučký kůň", new LlmUsage(1, 2, 0), []);
+    private static readonly LlmResponse Response = new("end_turn", "Žluťoučký kůň", new LlmUsage(100_000_000, 2, 0), []);
 
     private TestApp _app = null!;
     private int _startupLogs;
@@ -126,6 +129,17 @@ public sealed class WorkerApiTests(Postgres postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Worker_key_does_not_open_the_admin_endpoints()
+    {
+        var client = Start();
+        client.DefaultRequestHeaders.Add("X-Admin-Key", WorkerKey);
+
+        var response = await client.GetAsync("/api/admin/status", Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Request_goes_out_and_its_answer_comes_back()
     {
         var client = Start();
@@ -154,6 +168,17 @@ public sealed class WorkerApiTests(Postgres postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Missing_capacity_is_refused_without_an_error()
+    {
+        var client = Start();
+
+        var response = await client.PostAsync("/api/worker/claim", null, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        AssertNoErrorLogged();
+    }
+
+    [Fact]
     public async Task Late_result_is_not_found()
     {
         var client = Start();
@@ -169,6 +194,9 @@ public sealed class WorkerApiTests(Postgres postgres) : IAsyncDisposable
     [InlineData("""{"response":{"stop_reason":"end_turn","text":"x","usage":{"input_tokens":1,"output_tokens":1,"searches":0},"search_result_urls":[]},"failure":{"kind":"error","message":"x"}}""")]
     [InlineData("""{"response":{"stop_reason":"end_turn","text":"x","usage":{"input_tokens":1,"output_tokens":1,"searches":0},"search_result_urls":[null]}}""")]
     [InlineData("""{"response":{"stop_reason":"end_turn"}}""")]
+    [InlineData("""{"response":{"stop_reason":"end_turn","text":"x","usage":{"input_tokens":-1,"output_tokens":1,"searches":0},"search_result_urls":[]}}""")]
+    [InlineData("""{"response":{"stop_reason":"end_turn","text":"x","usage":{"input_tokens":1,"output_tokens":9223372036854775807,"searches":0},"search_result_urls":[]}}""")]
+    [InlineData("""{"response":{"stop_reason":"end_turn","text":"x","usage":{"input_tokens":1,"output_tokens":1,"searches":100000001},"search_result_urls":[]}}""")]
     [InlineData("""{"failure":{"kind":7,"message":"x"}}""")]
     [InlineData("""{"failure":{"kind":"error","message":null}}""")]
     [InlineData("null")]
@@ -186,6 +214,55 @@ public sealed class WorkerApiTests(Postgres postgres) : IAsyncDisposable
         Assert.DoesNotContain("Exception", await response.Content.ReadAsStringAsync(Ct));
         Assert.False(call.IsCompleted);
         AssertNoErrorLogged();
+    }
+
+    // Longer than what is kept, and with the character the database refuses.
+    private static readonly string HostileText = "a\0b" + new string('x', 600);
+    private static readonly string CleanedText = "ab" + new string('x', 498);
+
+    // The cut would fall in the middle of the emoji, and half of it cannot be stored either.
+    private static readonly string SplitText = new string('x', 499) + "😀";
+
+    public static TheoryData<WorkerResult, int, string> HostileResults => new()
+    {
+        { Errored(HostileText), 2, CleanedText },
+        { Errored(SplitText), 2, new string('x', 499) },
+        // An unfinished answer is asked for three times in all.
+        { new WorkerResult(Response with { StopReason = HostileText }), 4, "stop_reason = " + CleanedText },
+    };
+
+    private static WorkerResult Errored(string message) => new(Failure: new WorkerFailure(WorkerFailureKind.Error, message));
+
+    [Theory]
+    [MemberData(nameof(HostileResults), DisableDiscoveryEnumeration = true)]
+    public async Task Text_the_database_cannot_store_does_not_stop_the_triage(WorkerResult bad, int jobCount, string expectedError)
+    {
+        var client = Start();
+        _app.World.Publish("ct24", "Povodně", 0, at: _app.World.Now.AddHours(-2));
+        _app.World.Publish("ct24", "Volby", 1.5, at: _app.World.Now.AddHours(-1));
+        _app.World.IsLlmDown = true;
+        await _app.Pipeline.CollectAsync(Ct);
+        Hub.Touch();
+        await using var scope = _app.Services.CreateAsyncScope();
+
+        var triaging = scope.ServiceProvider.GetRequiredService<TriageStep>().RunAsync(Ct);
+        for (var answered = 0; answered < jobCount;)
+        {
+            var jobs = await ClaimAsync(client, Ct);
+            Assert.NotEmpty(jobs);
+            foreach (var job in jobs)
+            {
+                var isBad = job.Request.User.Contains("Povodně", StringComparison.Ordinal);
+                var posted = await PostResultAsync(client, job.Id, isBad ? bad : new WorkerResult(_app.World.Answer(job.Request)));
+                Assert.Equal(HttpStatusCode.NoContent, posted.StatusCode);
+                answered++;
+            }
+        }
+
+        await triaging;
+        var articles = await _app.QueryAsync(db => db.Articles.AsNoTracking().OrderBy(a => a.PublishedAt).ToListAsync(Ct));
+        Assert.Equal((1, expectedError), (articles[0].Attempts, articles[0].LastError));
+        Assert.Equal(ArticleStatus.Triaged, articles[1].Status);
     }
 
     [Fact]

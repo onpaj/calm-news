@@ -2,19 +2,28 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using System.Text.Unicode;
 
 namespace CalmNews.Core;
 
 /// <summary>Shared JSON settings: snake_case, strict about missing and null values, diacritics left readable.</summary>
-public static class CoreJson
+public static partial class CoreJson
 {
     public static readonly JsonSerializerOptions Options = Create();
 
-    public static T Parse<T>(string json) =>
-        JsonSerializer.Deserialize<T>(json, Options) ?? throw new JsonException("JSON je null.");
+    /// <exception cref="JsonException">Not the expected shape, or a string holds a NUL character, which the database refuses.</exception>
+    public static T Parse<T>(string json)
+    {
+        if (EscapedNul().IsMatch(json)) throw new JsonException("JSON obsahuje znak NUL.");
+        return JsonSerializer.Deserialize<T>(json, Options) ?? throw new JsonException("JSON je null.");
+    }
 
     public static string Serialize<T>(T value) => JsonSerializer.Serialize(value, Options);
+
+    // An even number of backslashes before it means the text "u0000" and not the character.
+    [GeneratedRegex(@"(?<!\\)(\\\\)*\\u0000")]
+    private static partial Regex EscapedNul();
 
     private static JsonSerializerOptions Create()
     {
