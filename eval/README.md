@@ -35,7 +35,7 @@ The sheets are CSV files for Excel. Rows without a label are skipped, and `repor
 **`golden-articles.csv`**
 
 - `Significance`: `low`, `medium`, `high`. How much the event affects society, not how interesting it is. `high` means "this should be reviewed" (a score of 6.5 or more), `low` is below 3.5.
-- `Category`: one main category: `domestic_politics`, `world_politics`, `war_security`, `economy`, `business`, `crime_accidents`, `justice`, `health`, `science`, `tech`, `society`, `culture`, `sport`, `celebrity_lifestyle`, `weather_disasters`, `local`.
+- `Category`: one main category: `domestic_politics`, `world_politics`, `war_security`, `economy`, `business`, `crime_accidents`, `justice`, `health`, `science`, `tech`, `society`, `culture`, `sport`, `celebrity_lifestyle`, `weather_disasters`, `local`. `domestic_politics` is Czech politics only; the internal politics of any other country is `world_politics`.
 - `Sensational`: `yes` when the headline promises more than the lead delivers, otherwise `no`.
 
 **`golden-pairs.csv`**
