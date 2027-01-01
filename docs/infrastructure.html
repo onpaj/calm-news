@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>calm-news infrastructure</title>
+<meta name="claude:search" content="Infrastructure overview of calm-news: an architecture diagram of what runs in Azure, what runs on your own computer and which command starts it. A mode switch highlights the parts involved and shows the command. Below are tables of switches, Azure resources, scheduled jobs and a map of the repository.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Literata:wght@500&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e8edef,#14202a);--top:light-dark(#dbe3e6,#1d2d39);--card:light-dark(#fff,#1d2d39);--ink:light-dark(#1b2a33,#e3eaec);--soft:light-dark(#4d616c,#9db0ba);--line:light-dark(#b9c7cd,#364956);--deep:light-dark(#1f566f,#93c6dc);--on:light-dark(#fff,#14202a);--moon:light-dark(#f0d9a6,#5a4820)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Instrument Sans',system-ui,sans-serif;overflow-x:clip}
+header,section{padding:clamp(24px,4vw,48px) max(5vw,16px)}header{background:var(--top)}
+header>*,section>*{max-width:1100px;margin-inline:auto}
+h1,h2{font-family:Literata,Georgia,serif;font-weight:500;line-height:1.1;margin-block:0 12px;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:27px}
+p{margin-block:0 16px}.t{max-width:68ch;margin-inline:0}
+.in{display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1000px){.in{grid-template-columns:300px minmax(0,1fr);align-items:start}}
+#modes{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+@media(min-width:1000px){#modes{grid-template-columns:1fr}}
+button{font:inherit;color:inherit;text-align:start;min-height:44px;padding:9px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer}
+button[aria-pressed=true]{background:var(--deep);color:var(--on);border-color:var(--deep);font-weight:600}
+:focus-visible{outline:3px solid var(--deep);outline-offset:2px}
+figure{margin:0}svg{display:block;width:100%;min-width:640px;height:auto}
+pre{margin:0 0 8px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:8px;font-size:14px}
+code,pre{font-family:ui-monospace,Menlo,monospace}code{font-size:.9em;overflow-wrap:anywhere}
+.scroll,pre{overflow-x:auto}#copy{margin-bottom:16px}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:start;vertical-align:top;padding:10px 16px 10px 0;border-top:1px solid var(--line)}thead th{border:0;color:var(--soft);font-weight:400}
+td code{white-space:nowrap}.alt{background:var(--top)}
+g.n rect{fill:var(--card);stroke:var(--deep);stroke-width:1.5}g.n text{fill:var(--ink)}g.n .s{fill:var(--soft)}
+g.n.hot rect{fill:var(--moon)}g.n.off{opacity:.32}.e{fill:none;stroke:var(--deep);stroke-width:2}.e.dash{stroke-dasharray:6 5}.lab{fill:var(--ink)}
+.zone{fill:var(--bg);stroke:var(--line)}.zt{fill:var(--soft)}[hidden]{display:none}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-top:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0 3px 6em}.stack td::before{content:attr(data-l);float:left;width:5.5em;margin-left:-6em;color:var(--soft)}}
+</style></head><body>
+<header><h1>The server runs in Azure, the worker on your computer</h1>
+<p class="t">Azure runs all the time and does not depend on your computer. The worker is optional: while it runs, it does the Claude work on your subscription instead of the paid API. Pick how you want to run it and the diagram shows what is involved.</p>
+<div class="in"><div><div id="modes" role="group" aria-label="Mode" style="margin-bottom:20px"></div>
+<div aria-live="polite"><pre id="cmd" tabindex="0"></pre><button id="copy">Copy command</button><p id="note"></p></div></div>
+<figure class="scroll" tabindex="0" aria-label="Diagram, scrolls sideways on a narrow screen"><svg id="map" viewBox="0 0 760 680" role="img" aria-label="Diagram: internet services at the top, Azure on the left, your computer on the right, deployment at the bottom" font-size="13"></svg></figure></div></header>
+
+<section><h2>Switches</h2><div><table class="stack"><thead><tr><th>Switch<th>Goes with<th>Default<th>What it does</tr></thead><tbody id="sw"></tbody></table></div>
+<p class="t" style="margin-top:16px">Change settings of the Azure server permanently in <code>src/CalmNews.Api/appsettings.json</code>, not in the portal: <code>infra/deploy.sh</code> would overwrite a change made in the portal.</p></section>
+
+<section class="alt"><h2>What is in Azure</h2><p class="t">Everything is in the group <code>rg-calmnews</code>, mostly in the West Europe region, and defined in <code>infra/main.bicep</code>.</p><div><table class="stack"><thead><tr><th>Resource<th>Service<th>What it is for</tr></thead><tbody id="az"></tbody></table></div></section>
+
+<section><h2>What happens by itself</h2><p class="t">The server runs these jobs, in Azure and also locally with <code>JOBS_ENABLED</code> on. Times are in Prague time.</p><div><table class="stack"><thead><tr><th>Job<th>When<th>What it does</tr></thead><tbody id="jobs"></tbody></table></div></section>
+
+<section class="alt"><h2>How a change gets to Azure</h2><p class="t">GitHub Actions deploy the <strong>code</strong> automatically: every push to <code>main</code> runs the tests, then builds an image, uploads it to the registry and switches App Service to it. It takes 4 to 5 minutes. This does not change the server in Docker on your computer; <code>scripts/worker.sh local</code> rebuilds that one, as long as the worker is not already running.</p>
+<p class="t"><code>infra/deploy.sh</code> changes the <strong>infrastructure and keys</strong>, and you run it by hand. It is safe to repeat. The worker for Azure needs it once too, because it creates the key <code>Worker--Key</code>.</p></section>
+
+<section><h2>Where to find things in the repository</h2><div><table class="stack"><thead><tr><th>Path<th>Runs on<th>Contents</tr></thead><tbody id="repo"></tbody></table></div></section>
+<script>{
+const $=i=>document.getElementById(i)
+const rows=(id,data)=>{const h=[...$(id).closest('table').querySelectorAll('th')].map(x=>x.textContent)
+$(id).innerHTML=data.map(r=>'<tr>'+r.map((c,i)=>`<td data-l="${h[i]}">${i?c:`<code>${c}</code>`}</td>`).join('')+'</tr>').join('')}
+rows('sw',[
+['local','<code>scripts/worker.sh</code>','Azure','The worker works for a server on your computer, which it builds and starts first.'],
+['--stats','<code>scripts/worker.sh</code>','off','Only shows live statistics: the last minute, the queue and the cost of today. Run it in a second terminal next to the worker.'],
+['CALM_CONCURRENCY','before <code>scripts/worker.sh</code>','4','How many requests the worker runs at once, 1 to 16.'],
+['API_FALLBACK','before a local command','<code>worker.sh local</code>: false, plain compose: true','The paid Claude API may be used when the worker cannot do the work. On in Azure (<code>Pipeline__ApiFallback</code>).'],
+['JOBS_ENABLED','before <code>docker compose</code>','false','Turns on fetching and processing of news locally. <code>worker.sh local</code> turns it on by itself.'],
+['MAX_REVIEWS','before a local command','2','Ceiling on paid reviews per day in a local run. In Azure it is 10.']])
+rows('az',[
+['calm-news-…','App Service (B1)','The web, the API and the scheduled jobs in one container.'],
+['psql-calmnews-…','PostgreSQL 17 with pgvector','Articles, events, profiles and usage.'],
+['kv-calmnews-…','Key Vault','Keys for the APIs, the database, administration and the worker.'],
+['calmnews…','Container Registry','Built versions of the application.'],
+['acs-calmnews-…','Communication Services','Sends the e-mail digests.'],
+['appi-calmnews','Application Insights','Logs. The alert <code>calmnews-pipeline</code> sends an e-mail from them when processing has a problem.']])
+rows('jobs',[
+['collect','every 15 minutes','Downloads the sources, computes embeddings, groups articles into events and has them scored.'],
+['review','at :08 and :38','Fact-checks important events.'],
+['digest','every 10 minutes','Sends the digests that are due.'],
+['retention','daily at 3:25','Deletes old data.']])
+rows('repo',[
+['src/CalmNews.Api','server','Web API, scheduled jobs, MCP.'],
+['src/CalmNews.Infrastructure','server','Processing steps, database, model calls, the queue for the worker.'],
+['src/CalmNews.Core','server and worker','Shared rules, prompts and model prices.'],
+['src/CalmNews.Worker','your computer','The worker and the statistics panel.'],
+['web','browser','The web interface, built into the image and served by the server.'],
+['infra','your computer','The definition of Azure and the script that deploys it.'],
+['.github/workflows/ci.yml','GitHub','Tests and deployment.'],
+['docs/operations.md','','The detailed operations guide.']])
+
+// id: x, y, width, height, name, description
+const N={rss:[15,20,165,56,'News sources','RSS'],oa:[205,20,165,56,'OpenAI','embeddings, paid'],api:[395,20,165,56,'Claude API','paid'],sub:[585,20,160,56,'Claude','your subscription'],
+app:[35,185,360,70,'App Service','web, API and scheduled jobs'],db:[35,300,170,58,'PostgreSQL','data'],kv:[225,300,170,58,'Key Vault','keys'],ai:[35,395,170,58,'App Insights','logs, alerts'],mail:[225,395,170,58,'E-mail','digests to readers'],acr:[35,490,360,52,'Container Registry','built versions'],
+w:[475,185,250,70,'Worker','runs claude'],lapp:[475,320,250,70,'Server in Docker','localhost:5080'],ldb:[475,440,250,58,'PostgreSQL in Docker','local data'],
+gh:[35,605,360,56,'GitHub Actions','after a push to main'],dep:[475,605,250,56,'infra/deploy.sh','by hand, sets up Azure']}
+const AZ=['app','db','kv','ai','mail','acr','gh','dep','rss','oa']
+const azE=[['M97 185V78'],['M287 185V78'],['M120 255V298'],['M310 255V298'],['M215 255V424H207'],['M215 424H223'],['M35 516H25V220H33'],['M215 605V544'],['M475 633H435V545H417']]
+const local='M475 355H435V113H97V78'
+const M=[
+{t:'Azure only',c:'# nothing to start, Azure runs by itself',n:'The paid Claude API does the scoring and fact-checking, within daily ceilings.',on:[...AZ,'api'],hot:['app'],e:[...azE,['M375 185L440 78']]},
+{t:'Azure + worker',c:'scripts/worker.sh',n:'The worker takes work from the server in Azure and does it on your subscription. Dashed: the paid API does what the worker cannot. You need <code>az login</code>, the .NET 10 SDK and a logged-in <code>claude</code>. Ctrl+C stops the worker.',on:[...AZ,'api','w','sub'],hot:['app','w'],e:[...azE,['M375 185L440 78',1],['M665 185V78'],['M475 220H397']],l:[[436,210,'HTTPS']]},
+{t:'All local + worker',c:'scripts/worker.sh local',n:'Starts both the server in Docker and the worker. Claude costs nothing extra but embeddings are paid, so <code>.env</code> must contain <code>OPENAI_API_KEY</code>. Azure keeps running meanwhile, separately. The server keeps running after Ctrl+C; <code>docker compose stop</code> stops it.',on:['rss','oa','w','sub','lapp','ldb'],hot:['lapp','w'],e:[[local],['M287 113V78'],['M665 185V78'],['M600 255V318'],['M600 390V438']],l:[[608,292,'HTTP','start']]},
+{t:'Local with the paid API',c:'JOBS_ENABLED=true docker compose up --build',n:'Without the worker. At most 2 reviews a day. <code>.env</code> must contain both <code>OPENAI_API_KEY</code> and <code>ANTHROPIC_API_KEY</code>.',on:['rss','oa','api','lapp','ldb'],hot:['lapp'],e:[[local],['M287 113V78'],['M435 113H477V78'],['M600 390V438']]},
+{t:'Local web only',c:'docker compose up --build',n:'For work on the web and the API. Nothing is downloaded and nothing is paid for.',on:['lapp','ldb'],hot:['lapp'],e:[['M600 390V438']]}]
+const show=i=>{const m=M[i]
+$('modes').innerHTML=M.map((x,j)=>`<button id="m${j}" aria-pressed="${i===j}">${x.t}</button>`).join('')
+$('cmd').textContent=m.c;$('copy').hidden=!i;$('copy').textContent='Copy command';$('note').innerHTML=m.n
+const zone=(x,y,w,h,t)=>`<rect class="zone" x="${x}" y="${y}" width="${w}" height="${h}" rx="12"/><text class="zt" x="${x+20}" y="${y+23}" font-size="14" font-weight="600">${t}</text>`
+$('map').innerHTML='<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8z" fill="var(--deep)"/></marker></defs>'
++zone(15,150,400,410,'Azure')+zone(455,150,290,520,'Your computer')
++m.e.map(([d,x])=>`<path class="e${x?' dash':''}" d="${d}" marker-end="url(#a)"/>`).join('')
++(m.l||[]).map(([x,y,t,a])=>`<text class="lab" x="${x}" y="${y}" text-anchor="${a||'middle'}" font-size="12">${t}</text>`).join('')
++Object.entries(N).map(([k,[x,y,w,h,t,s]])=>`<g class="n ${m.on.includes(k)?'':'off'} ${m.hot.includes(k)?'hot':''}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/><text x="${x+w/2}" y="${y+h/2-3}" text-anchor="middle" font-size="15" font-weight="600">${t}</text><text class="s" x="${x+w/2}" y="${y+h/2+15}" text-anchor="middle">${s}</text></g>`).join('')}
+$('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(b){show(+b.id.slice(1));$(b.id).focus()}})
+$('copy').addEventListener('click',()=>navigator.clipboard.writeText($('cmd').textContent).then(()=>$('copy').textContent='Copied',()=>$('copy').textContent='Copying failed, select the command by hand'))
+show(1)
+}</script></body></html>

@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
-// Runs against an already started application, see docs/provoz.md.
+// Runs against an already started application, see docs/operations.md.
 export default defineConfig({
   testDir: 'e2e',
   outputDir: 'test-results',

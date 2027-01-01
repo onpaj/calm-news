@@ -66,7 +66,7 @@ public static class Sheets
 
     public static void Write<T>(string path, IEnumerable<T> rows)
     {
-        if (File.Exists(path)) throw new UserException($"{path} už existuje a může obsahovat ruční práci. Přejmenuj ho, nebo smaž.");
+        if (File.Exists(path)) throw new UserException($"{path} already exists and may contain manual work. Rename it or delete it.");
         using var csv = CsvWriter.Create(File.Create(path), WriterOptions);
         csv.WriteRecords(rows);
     }
@@ -102,7 +102,7 @@ public static class Sheets
         }
         catch (Exception e) when (e is CsvFormatException or InvalidOperationException or KeyNotFoundException)
         {
-            throw new UserException($"{path} nejde přečíst jako CSV: {e.Message}");
+            throw new UserException($"{path} cannot be read as CSV: {e.Message}");
         }
     }
 
@@ -120,5 +120,5 @@ public static class Sheets
     }
 
     private static UserException Invalid(string path, int row, string value, IEnumerable<string> allowed) =>
-        new($"{path}, řádek {row}: hodnota „{value}“ není povolená. Použij: {string.Join(", ", allowed)}.");
+        new($"{path}, row {row}: the value '{value}' is not allowed. Use: {string.Join(", ", allowed)}.");
 }

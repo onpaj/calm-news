@@ -153,6 +153,6 @@ public sealed class CommandsTests : IDisposable
         WriteVectors(articles);
         WriteScores(articles.Take(5));
 
-        Assert.Contains("5 z 10", Assert.Throws<UserException>(() => SampleEvents(3)).Message);
+        Assert.Contains("5 of 10", Assert.Throws<UserException>(() => SampleEvents(3)).Message);
     }
 }

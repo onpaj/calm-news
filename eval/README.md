@@ -1,8 +1,8 @@
-# Fáze 0: měření
+# Phase 0: measurements
 
-`CalmNews.Eval` projde jeden den zpráv a změří triáž, deduplikaci a revizi proti ručně označené zlaté sadě. Spouští se z kořene repozitáře. Každý krok jde pustit znovu a naváže tam, kde skončil. Neúspěšné položky zkusí znovu.
+`CalmNews.Eval` goes through one day of news and measures triage, deduplication and review against a golden set labelled by hand. Run it from the root of the repository. Every step can be run again and continues where it stopped. It retries failed items.
 
-Klíče se čtou z proměnných prostředí `ANTHROPIC_API_KEY` a `OPENAI_API_KEY`. Ulož je do souboru `.env` v kořeni (je v `.gitignore`) a načti před spuštěním:
+The keys are read from the environment variables `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`. Put them in a `.env` file in the root (it is in `.gitignore`) and load it first:
 
 ```sh
 set -a; source .env; set +a
@@ -11,47 +11,47 @@ set -a; source .env; set +a
 ```sh
 alias calm='dotnet run --project src/CalmNews.Eval --'
 
-calm fetch --for-hours 24     # sbírá po 15 minutách; feedy drží jen posledních pár hodin
-calm embed                    # placené, pod 0,01 USD
-calm triage --limit 20        # zkouška na pár článcích
-calm triage                   # placené
+calm fetch --for-hours 24     # fetches every 15 minutes; feeds hold only the last few hours
+calm embed                    # paid, under 0.01 USD
+calm triage --limit 20        # a trial on a few articles
+calm triage                   # paid
 
-calm sample-articles          # 200 článků k označení
-calm sample-pairs             # 60 párů k označení
-calm report                   # shoda triáže, T_high a T_low
+calm sample-articles          # 200 articles to label
+calm sample-pairs             # 60 pairs to label
+calm report                   # triage agreement, T_high and T_low
 
-calm sample-events --threshold 0.82   # dosaď naměřený T_high
-calm review                           # Opus 5.6, placené
+calm sample-events --threshold 0.82   # use the measured T_high
+calm review                           # Opus 5.6, paid
 calm review --model claude-sonnet-5-6
 calm report
 ```
 
-Výsledky jsou v `data/day` (jiná složka přes `--dir`), souhrn v `data/day/report.md`. Složka `data/` není v gitu: obsahuje texty vydavatelů a repozitář je veřejný. Označené tabulky si proto zálohuj jinam.
+The results are in `data/day` (change the folder with `--dir`), with a summary in `data/day/report.md`. The `data/` folder is not in git: it contains publishers' texts and the repository is public. So back up your labelled sheets elsewhere.
 
-## Jak označovat
+## How to label
 
-Tabulky jsou CSV pro Excel. Neoznačené řádky se přeskočí, překlep ohlásí `report` i s číslem řádku.
+The sheets are CSV files for Excel. Rows without a label are skipped, and `report` points out a typo with its row number.
 
 **`golden-articles.csv`**
 
-- `Significance`: `low`, `medium`, `high`. Jak moc událost ovlivní společnost, ne jak je zajímavá. `high` znamená „tohle má projít revizí" (skóre od 6,5), `low` je pod 3,5.
-- `Category`: jedna hlavní kategorie: `domestic_politics`, `world_politics`, `war_security`, `economy`, `business`, `crime_accidents`, `justice`, `health`, `science`, `tech`, `society`, `culture`, `sport`, `celebrity_lifestyle`, `weather_disasters`, `local`.
-- `Sensational`: `yes`, když titulek slibuje víc, než perex dodá, jinak `no`.
+- `Significance`: `low`, `medium`, `high`. How much the event affects society, not how interesting it is. `high` means "this should be reviewed" (a score of 6.5 or more), `low` is below 3.5.
+- `Category`: one main category: `domestic_politics`, `world_politics`, `war_security`, `economy`, `business`, `crime_accidents`, `justice`, `health`, `science`, `tech`, `society`, `culture`, `sport`, `celebrity_lifestyle`, `weather_disasters`, `local`.
+- `Sensational`: `yes` when the headline promises more than the lead delivers, otherwise `no`.
 
 **`golden-pairs.csv`**
 
-- `SameEvent`: `yes`, když oba články popisují stejnou událost, `no`, když jen stejné téma.
+- `SameEvent`: `yes` when both articles describe the same event, `no` when they only share a topic.
 
-Páry jsou vybrané rovnoměrně podle podobnosti, aby bylo vidět, kde leží práh. Přesnost a úplnost v reportu proto platí pro tyto páry, ne pro běžný provoz.
+The pairs are picked evenly by similarity, to show where the threshold lies. Precision and recall in the report therefore hold for these pairs, not for normal operation.
 
 **`golden-events.csv`**
 
-- `ExpectedVerdict`: `confirmed`, `single_source`, `developing`, `disputed`, `misleading`, `likely_false`. Vyplň ho dřív, než uvidíš výsledek revize.
+- `ExpectedVerdict`: `confirmed`, `single_source`, `developing`, `disputed`, `misleading`, `likely_false`. Fill it in before you see the result of the review.
 
-## Zdroje
+## Sources
 
-`sources.json` obsahuje zdroje z kapitoly 12 plánu. Všechny mají `weight` 1.0, protože váhy důvěryhodnosti jsou redakční rozhodnutí.
+`sources.json` contains the sources from chapter 12 of the plan. All of them have a `weight` of 1.0, because credibility weights are an editorial decision.
 
-## Změna promptu
+## Changing a prompt
 
-Při každé změně promptu nebo schématu zvyš `Version` v `TriagePrompt` nebo `ReviewPrompt`. Výsledky se ukládají zvlášť pro každý model, effort a verzi a `report` je ukáže vedle sebe.
+With every change of a prompt or a schema, increase `Version` in `TriagePrompt` or `ReviewPrompt`. Results are stored separately for each model, effort and version, and `report` shows them side by side.

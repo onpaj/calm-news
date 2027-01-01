@@ -14,7 +14,7 @@
 
 - `TreatWarningsAsErrors` is on. CI runs `dotnet build -c Release`, `dotnet format --verify-no-changes --no-restore`, `dotnet test -c Release --no-build`; all three must pass after every task. Tests need Docker.
 - Tests first. Immutable records. Functions under 50 lines. No swallowed errors. Match the surrounding style (primary constructors, sparse comments that explain why, test names as `Sentences_with_underscores`).
-- Code, comments and commit messages in English; `docs/provoz.md` in Czech.
+- Code, comments, documentation and commit messages in English.
 - No new package in `src/`. The test project may add `Microsoft.Extensions.TimeProvider.Testing` (latest stable).
 - Article text is untrusted: the CLI gets no tools for triage, only `WebSearch` for review, never a permission bypass.
 - Never call the API when `Pipeline:ApiFallback` is `false` — even when `Worker:Key` is empty.
@@ -340,11 +340,11 @@ public sealed class WorkerLoop(IWorkerServer server, IClaudeRunner runner, int c
 ### Task 7: Configuration, alert and documentation
 
 **Files:**
-- Modify: `infra/main.bicep`, `infra/main.bicepparam`, `infra/deploy.sh`, `compose.yaml`, `src/CalmNews.Api/appsettings.json`, `docs/provoz.md`, `README.md` (one line, if it describes how to run things)
+- Modify: `infra/main.bicep`, `infra/main.bicepparam`, `infra/deploy.sh`, `compose.yaml`, `src/CalmNews.Api/appsettings.json`, `docs/operations.md`, `README.md` (one line, if it describes how to run things)
 
 - [ ] **Step 1: Infrastructure.** `workerKey` secure parameter from `WORKER_KEY`; Key Vault secret `Worker--Key`; app setting `Worker__Key`. `deploy.sh` generates it once and reads it back, exactly like `Admin--Key`. Add `"WorkerMissing"` to the alert query and mention it in the alert's description.
-- [ ] **Step 2: Local run.** `compose.yaml`: `Worker__Key: ${WORKER_KEY:-}`, `Pipeline__ApiFallback: ${API_FALLBACK:-true}`. `appsettings.json`: `"ApiFallback": true` under `Pipeline`, so the switch is visible where `provoz.md` says permanent changes belong.
-- [ ] **Step 3: `docs/provoz.md`** (Czech): a section "Lokální worker" — what it does, how to get the key from Key Vault, the start command with the three variables, Ctrl+C, the requirement of a logged-in `claude`, embeddings staying on OpenAI; new rows in the settings table (`Pipeline__ApiFallback`, `Pipeline__MaxLocalReviewsPerDay`, `Pipeline__MaxLocalTriagesPerDay`, `Pipeline__MaxWaitHours`); under "Když něco nejde", the new e-mail reason; and plainly: with fallback off, events scored late can miss the e-mail digest, and events older than 24 hours are no longer fact-checked.
+- [ ] **Step 2: Local run.** `compose.yaml`: `Worker__Key: ${WORKER_KEY:-}`, `Pipeline__ApiFallback: ${API_FALLBACK:-true}`. `appsettings.json`: `"ApiFallback": true` under `Pipeline`, so the switch is visible where `operations.md` says permanent changes belong.
+- [ ] **Step 3: `docs/operations.md`**: a section "Local worker" — what it does, how to get the key from Key Vault, the start command with the three variables, Ctrl+C, the requirement of a logged-in `claude`, embeddings staying on OpenAI; new rows in the settings table (`Pipeline__ApiFallback`, `Pipeline__MaxLocalReviewsPerDay`, `Pipeline__MaxLocalTriagesPerDay`, `Pipeline__MaxWaitHours`); under "When something goes wrong", the new e-mail reason; and plainly: with fallback off, events scored late can miss the e-mail digest, and events older than 24 hours are no longer fact-checked.
 - [ ] **Step 4: Verify.** `bash -n infra/deploy.sh`; `az bicep build --file infra/main.bicep --stdout > /dev/null` if `az` is available (report if it is not); `docker compose config` shows the new variables. Nothing is deployed.
 - [ ] **Step 5: Commit** `feat: configure and document the local worker`.
 

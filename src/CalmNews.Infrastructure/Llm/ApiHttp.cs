@@ -22,6 +22,6 @@ internal static class ApiHttp
                 $"{http.BaseAddress}{path}: HTTP {(int)response.StatusCode}: {detail}", null, response.StatusCode);
         }
 
-        return JsonNode.Parse(text) ?? throw new HttpRequestException($"{path}: prázdná odpověď");
+        return JsonNode.Parse(text) ?? throw new HttpRequestException($"{path}: empty response");
     }
 }

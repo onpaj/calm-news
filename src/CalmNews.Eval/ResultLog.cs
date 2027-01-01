@@ -33,7 +33,7 @@ public class ResultLog<T>(string path)
             }
             catch (JsonException e)
             {
-                throw new UserException($"{path}, řádek {index + 1} nejde přečíst: {e.Message}");
+                throw new UserException($"{path}, line {index + 1} cannot be read: {e.Message}");
             }
         })];
     }
@@ -63,7 +63,7 @@ public record RunName(string Model, string Effort, string PromptVersion)
     public static RunName FromPath(string path) =>
         Path.GetFileName(path).Split('.') is [_, var model, var effort, var version, "jsonl"]
             ? new RunName(model, effort, version)
-            : throw new UserException($"Neočekávaný název souboru s výsledky: {path}");
+            : throw new UserException($"Unexpected name of a results file: {path}");
 }
 
 /// <param name="Usage">Everything spent, including failed attempts.</param>

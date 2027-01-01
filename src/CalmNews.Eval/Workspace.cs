@@ -23,7 +23,7 @@ public class Workspace(string directory)
     public IReadOnlyList<Article> ReadArticles(bool isRequired = true)
     {
         if (File.Exists(ArticlesPath)) return CoreJson.Parse<List<Article>>(File.ReadAllText(ArticlesPath));
-        return isRequired ? throw new UserException($"Chybí {ArticlesPath}. Nejdřív spusť fetch.") : [];
+        return isRequired ? throw new UserException($"{ArticlesPath} is missing. Run fetch first.") : [];
     }
 
     public void WriteArticles(IReadOnlyList<Article> articles)
@@ -44,6 +44,6 @@ public class Workspace(string directory)
         EmbeddedArticle[] embedded = [.. ReadArticles()
             .Where(article => vectors.ContainsKey(article.Url))
             .Select(article => new EmbeddedArticle(article, vectors[article.Url]))];
-        return embedded.Length > 0 ? embedded : throw new UserException("Články nemají embeddingy. Nejdřív spusť embed.");
+        return embedded.Length > 0 ? embedded : throw new UserException("The articles have no embeddings. Run embed first.");
     }
 }

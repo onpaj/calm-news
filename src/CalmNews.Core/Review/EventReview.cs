@@ -33,7 +33,7 @@ public record EventReview(
     public static EventReview Parse(string json, IEnumerable<string> knownUrls)
     {
         var review = CoreJson.Parse<EventReview>(json);
-        if (review.HypeScore is < 0 or > MaxHype) throw new JsonException($"hype_score = {review.HypeScore} je mimo rozsah.");
+        if (review.HypeScore is < 0 or > MaxHype) throw new JsonException($"hype_score = {review.HypeScore} is out of range.");
 
         var known = knownUrls.Select(UrlCanonicalizer.Canonicalize).OfType<string>().ToHashSet();
         var claimed = review.Claims.SelectMany(claim => claim.Sources)

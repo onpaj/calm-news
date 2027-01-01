@@ -259,8 +259,8 @@ resource alert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
   name: 'calmnews-pipeline'
   location: location
   properties: {
-    displayName: 'calm-news: zpracování zpráv má problém'
-    description: 'Dvě hodiny bez nového článku, zdroj opakovaně selhává, selhal krok zpracování, dochází denní rozpočet nebo články dlouho čekají na lokální worker.'
+    displayName: 'calm-news: news processing has a problem'
+    description: 'Two hours without a new article, a source keeps failing, a processing step failed, the daily budget is running out, or articles have been waiting for the local worker for long.'
     severity: 2
     enabled: true
     scopes: [insights.id]

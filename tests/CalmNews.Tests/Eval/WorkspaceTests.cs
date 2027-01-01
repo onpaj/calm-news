@@ -83,7 +83,7 @@ public sealed class WorkspaceTests : IDisposable
         var path = Path.Combine(_dir, "a.csv");
         Sheets.Write(path, [new ArticleRow { Significance = significance, Category = category, Sensational = sensational, Url = "1" }]);
 
-        Assert.Contains("řádek 2", Assert.Throws<UserException>(() => Sheets.ReadArticleLabels(path)).Message);
+        Assert.Contains("row 2", Assert.Throws<UserException>(() => Sheets.ReadArticleLabels(path)).Message);
     }
 
     [Fact]

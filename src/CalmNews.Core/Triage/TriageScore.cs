@@ -52,7 +52,7 @@ public record TriageScore(
         RequireRange("negativity", score.Negativity, MaxScore);
         foreach (var name in TriageCategories.All)
         {
-            if (!score.Categories.TryGetValue(name, out var value)) throw new JsonException($"Chybí kategorie {name}.");
+            if (!score.Categories.TryGetValue(name, out var value)) throw new JsonException($"The category {name} is missing.");
             RequireRange(name, value, 1);
         }
 
@@ -61,6 +61,6 @@ public record TriageScore(
 
     private static void RequireRange(string name, double value, double max)
     {
-        if (value < 0 || value > max) throw new JsonException($"{name} = {value} je mimo rozsah 0–{max}.");
+        if (value < 0 || value > max) throw new JsonException($"{name} = {value} is outside the range 0–{max}.");
     }
 }

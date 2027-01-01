@@ -17,11 +17,11 @@ public static class Report
     public static string Triage(IReadOnlyCollection<ArticleLabel> labels, IReadOnlyList<TriageRun> runs)
     {
         var text = new StringBuilder($"""
-            ## Triáž
+            ## Triage
 
-            Označených článků: {labels.Count}. Cíl: pásmo významnosti ≥ {Percent(TriageEvaluation.TargetBandAgreement)}, hlavní kategorie ≥ {Percent(TriageEvaluation.TargetCategoryAgreement)}.
+            Labelled articles: {labels.Count}. Target: significance band ≥ {Percent(TriageEvaluation.TargetBandAgreement)}, main category ≥ {Percent(TriageEvaluation.TargetCategoryAgreement)}.
 
-            | Běh | Pásmo významnosti | Kategorie | Senzace | Bez skóre | Selhalo celkem | Tokeny na článek (vstup / výstup) | Odhad za měsíc |
+            | Run | Significance band | Category | Sensational | No score | Failed in total | Tokens per article (in / out) | Estimate per month |
             |---|---|---|---|---|---|---|---|
 
             """);
@@ -38,15 +38,15 @@ public static class Report
     {
         var result = ThresholdTuner.Tune(pairs);
         var text = new StringBuilder($"""
-            ## Deduplikace
+            ## Deduplication
 
-            Označených párů: {pairs.Count} (stejná událost: {pairs.Count(p => p.IsSameEvent)}), bez embeddingu: {withoutVector}. Cíl: přesnost ≥ {Percent(ThresholdTuner.TargetPrecision)} při úplnosti ≥ 85 %.
+            Labelled pairs: {pairs.Count} (same event: {pairs.Count(p => p.IsSameEvent)}), without an embedding: {withoutVector}. Target: precision ≥ {Percent(ThresholdTuner.TargetPrecision)} at recall ≥ 85 %.
 
             - T_high: {Threshold(result.High)}
             - T_low: {Threshold(result.Low)}
-            - Páry mezi prahy, o kterých by rozhodovala triáž: {result.PairsBetween}
+            - Pairs between the thresholds, which triage would decide: {result.PairsBetween}
 
-            | Práh | Přesnost | Úplnost |
+            | Threshold | Precision | Recall |
             |---|---|---|
 
             """);
@@ -62,11 +62,11 @@ public static class Report
     {
         var labelled = events.Where(e => e.Expected is not null).ToList();
         var text = new StringBuilder($"""
-            ## Revize
+            ## Review
 
-            Událostí s očekávaným verdiktem: {labelled.Count} z {events.Count}. Od verze promptu r2 dostává model i plné texty, pokud je web povolí stáhnout.
+            Events with an expected verdict: {labelled.Count} of {events.Count}. Since prompt version r2 the model also gets the full texts that the sites allow to be downloaded.
 
-            | Běh | Shoda verdiktu | Hotovo | Selhalo | S ověřeným odkazem | Zahozené odkazy | Hledání na revizi | Tokeny na revizi (vstup / výstup) | Odhad za měsíc |
+            | Run | Verdict agreement | Done | Failed | With a verified link | Dropped links | Searches per review | Tokens per review (in / out) | Estimate per month |
             |---|---|---|---|---|---|---|---|---|
 
             """);
@@ -92,8 +92,8 @@ public static class Report
             : "–";
 
     private static string Threshold(ThresholdQuality? quality) => quality is null
-        ? "nenalezen"
-        : $"**{Number(quality.Threshold)}** (přesnost {Percent(quality.Precision)}, úplnost {Percent(quality.Recall)})";
+        ? "not found"
+        : $"**{Number(quality.Threshold)}** (precision {Percent(quality.Precision)}, recall {Percent(quality.Recall)})";
 
     private static string Percent(double share) => $"{Math.Round(share * 100)} %";
 

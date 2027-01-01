@@ -15,8 +15,8 @@ public static partial class CoreJson
     /// <exception cref="JsonException">Not the expected shape, or a string holds a NUL character, which the database refuses.</exception>
     public static T Parse<T>(string json)
     {
-        if (EscapedNul().IsMatch(json)) throw new JsonException("JSON obsahuje znak NUL.");
-        return JsonSerializer.Deserialize<T>(json, Options) ?? throw new JsonException("JSON je null.");
+        if (EscapedNul().IsMatch(json)) throw new JsonException("The JSON contains a NUL character.");
+        return JsonSerializer.Deserialize<T>(json, Options) ?? throw new JsonException("The JSON is null.");
     }
 
     public static string Serialize<T>(T value) => JsonSerializer.Serialize(value, Options);

@@ -47,7 +47,7 @@ public static class StructuredCall
             }
             catch (JsonException e)
             {
-                error = $"neplatný výstup: {e.Message}";
+                error = $"invalid output: {e.Message}";
             }
         }
 

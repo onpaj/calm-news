@@ -13,21 +13,21 @@ public class McpTools(IHttpContextAccessor accessor, EventQuery query, CalmDbCon
     private const int HoursPerDay = 24;
 
     [McpServerTool(Name = "top_events", ReadOnly = true)]
-    [Description("Nejvýznamnější události za poslední hodiny podle prahů profilu čtenáře.")]
+    [Description("The most significant events of the last hours, by the thresholds of the reader's profile. Texts are in Czech.")]
     public Task<List<EventSummaryDto>> TopEvents(
-        [Description("Kolik hodin zpět, 1–168")] int hours = HoursPerDay, [Description("Počet událostí, 1–50")] int limit = 10, CancellationToken ct = default) =>
+        [Description("How many hours back, 1–168")] int hours = HoursPerDay, [Description("Number of events, 1–50")] int limit = 10, CancellationToken ct = default) =>
         FindAsync(hours, null, limit, ct);
 
     [McpServerTool(Name = "search_events", ReadOnly = true)]
-    [Description("Hledá události podle textu v titulku, shrnutí a klíčových slovech. Respektuje prahy profilu čtenáře.")]
+    [Description("Searches events by text in the title, the summary and the keywords. Respects the thresholds of the reader's profile. Texts are in Czech.")]
     public Task<List<EventSummaryDto>> SearchEvents(
-        [Description("Hledaný text, nejlépe základ slova")] string text, [Description("Kolik dní zpět, 1–7")] int days = MaxDays,
-        [Description("Počet událostí, 1–50")] int limit = 10, CancellationToken ct = default) =>
+        [Description("Text to find, in Czech, ideally the stem of a word")] string text, [Description("How many days back, 1–7")] int days = MaxDays,
+        [Description("Number of events, 1–50")] int limit = 10, CancellationToken ct = default) =>
         FindAsync(Math.Clamp(days, 1, MaxDays) * HoursPerDay, text, limit, ct);
 
     [McpServerTool(Name = "get_event", ReadOnly = true)]
-    [Description("Detail události: verdikt, tvrzení se stavem ověření, kontext a odkazy na zdrojové články.")]
-    public Task<EventDetailDto?> GetEvent([Description("Id události")] long id, CancellationToken ct = default) =>
+    [Description("Detail of an event: the verdict, claims with their verification status, context and links to the source articles. Texts are in Czech.")]
+    public Task<EventDetailDto?> GetEvent([Description("Event id")] long id, CancellationToken ct = default) =>
         EventEndpoints.FindDetailAsync(db, id, ct);
 
     private async Task<List<EventSummaryDto>> FindAsync(int hours, string? text, int limit, CancellationToken ct)

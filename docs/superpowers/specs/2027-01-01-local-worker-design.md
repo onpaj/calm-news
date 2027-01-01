@@ -22,14 +22,14 @@ the web app) stays in the cloud and does not change.
   worker comes back. Nothing is marked failed because of the wait. Accepted by the owner: events
   scored late can miss the e-mail digest, and events older than 24 hours are no longer fact-checked;
   an event scored later than 24 hours after its last article appears neither in the web overview nor
-  in the digest. `docs/provoz.md` must say so.
+  in the digest. `docs/operations.md` must say so.
 - With no worker key configured, the feature is off and the application behaves exactly as today.
 - The owner can see whether the worker is connected and how much ran on which path.
 
 ## Non-goals
 
 - Embeddings stay on the OpenAI API.
-- No auto-start (launchd, login item). The worker is started by hand; documented in `docs/provoz.md`.
+- No auto-start (launchd, login item). The worker is started by hand; documented in `docs/operations.md`.
 - One worker, one owner. No worker registry, no per-worker keys, no multiple concurrent workers.
 - The evaluation tool (`CalmNews.Eval`) is not changed.
 
@@ -265,4 +265,4 @@ The CLI runner sits behind an interface so everything else is testable without t
 ## Left to the builder
 
 Names, file layout, DTO shapes, how stage and path travel through `ILlmClient`, exact timeouts and
-poll intervals, batching of claims/results, log event ids, and the wording of `docs/provoz.md`.
+poll intervals, batching of claims/results, log event ids, and the wording of `docs/operations.md`.

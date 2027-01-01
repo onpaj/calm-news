@@ -45,7 +45,7 @@ public class Commands(Workspace workspace, TextWriter output)
             foreach (var (article, vector) in chunk.Zip(batch.Vectors)) log.Append(new EmbeddingRecord(article.Url, vector));
         }
 
-        output.WriteLine($"Embedding: {missing.Count} nových, {done.Count} už hotových, {tokens} tokenů.");
+        output.WriteLine($"Embedding: {missing.Count} new, {done.Count} already done, {tokens} tokens.");
     }
 
     public async Task TriageAsync(ILlmClient llm, ModelSettings settings, int? limit, CancellationToken ct)
@@ -74,12 +74,12 @@ public class Commands(Workspace workspace, TextWriter output)
         ILlmClient llm, IFullTextClient texts, ModelSettings settings, CancellationToken ct)
     {
         var events = Sheets.ReadEvents(workspace.EventSheet);
-        if (events.Count == 0) throw new UserException($"Chybí události v {workspace.EventSheet}. Nejdřív spusť sample-events.");
+        if (events.Count == 0) throw new UserException($"There are no events in {workspace.EventSheet}. Run sample-events first.");
 
         var articles = workspace.ReadArticles().ToDictionary(a => a.Url);
         if (events.SelectMany(e => e.Urls).FirstOrDefault(url => !articles.ContainsKey(url)) is { } unknown)
         {
-            throw new UserException($"{workspace.EventSheet}: článek {unknown} není v {workspace.ArticlesPath}.");
+            throw new UserException($"{workspace.EventSheet}: article {unknown} is not in {workspace.ArticlesPath}.");
         }
 
         var path = workspace.RunPath("review", new RunName(settings.Model, settings.Effort, ReviewPrompt.Version));
@@ -132,13 +132,13 @@ public class Commands(Workspace workspace, TextWriter output)
     {
         var path = workspace.RunPath("triage", new RunName(triage.Model, triage.Effort, TriagePrompt.Version));
         var scores = TriageRun.Load(path).Scores;
-        if (scores.Count == 0) throw new UserException($"Chybí skóre v {path}. Nejdřív spusť triage.");
+        if (scores.Count == 0) throw new UserException($"There are no scores in {path}. Run triage first.");
 
         var articles = workspace.ReadEmbeddedArticles();
         var scored = articles.Count(a => scores.ContainsKey(a.Article.Url));
         if (scored < articles.Count * MinScoredShare)
         {
-            throw new UserException($"Skóre má jen {scored} z {articles.Count} článků, výběr událostí by byl náhodný. Dokonči triage.");
+            throw new UserException($"Only {scored} of {articles.Count} articles have a score, so the choice of events would be random. Finish triage first.");
         }
 
         var rows = Clusterer.Cluster(articles, threshold)
@@ -169,13 +169,13 @@ public class Commands(Workspace workspace, TextWriter output)
             .Select(p => new LabeledPair(Similarity.Cosine(vectors[p.UrlA], vectors[p.UrlB]), p.IsSameEvent))];
 
         var report = string.Join('\n',
-            "# Výsledky fáze 0\n",
+            "# Results of phase 0\n",
             Report.Triage(Sheets.ReadArticleLabels(workspace.ArticleSheet), [.. workspace.RunPaths("triage").Select(TriageRun.Load)]),
             Report.Deduplication(measured, pairs.Count - measured.Length),
             Report.Review(Sheets.ReadEvents(workspace.EventSheet), [.. workspace.RunPaths("review").Select(ReviewRun.Load)]));
         File.WriteAllText(workspace.ReportPath, report);
         output.WriteLine(report);
-        output.WriteLine($"Uloženo do {workspace.ReportPath}.");
+        output.WriteLine($"Saved to {workspace.ReportPath}.");
     }
 
     private async Task FetchOnceAsync(
@@ -185,28 +185,28 @@ public class Commands(Workspace workspace, TextWriter output)
         foreach (var result in results)
         {
             output.WriteLine(result.Feed is { } feed
-                ? $"{result.Source.Name}: {feed.Articles.Count} položek, přeskočeno {feed.Skipped}"
-                : $"{result.Source.Name}: CHYBA {result.Error}");
+                ? $"{result.Source.Name}: {feed.Articles.Count} items, {feed.Skipped} skipped"
+                : $"{result.Source.Name}: ERROR {result.Error}");
         }
 
         var known = workspace.ReadArticles(isRequired: false);
         var merged = ArticleMerge.Merge(
             known, results.SelectMany(r => r.Feed?.Articles ?? []), DateTimeOffset.UtcNow - window);
         workspace.WriteArticles(merged);
-        output.WriteLine($"{DateTimeOffset.Now:HH:mm}: {merged.Count - known.Count} nových, celkem {merged.Count} článků.");
+        output.WriteLine($"{DateTimeOffset.Now:HH:mm}: {merged.Count - known.Count} new, {merged.Count} articles in total.");
     }
 
     private void WriteSheet<T>(string path, IReadOnlyCollection<T> rows)
     {
         Sheets.Write(path, rows);
-        output.WriteLine($"{rows.Count} řádků k označení: {path}");
+        output.WriteLine($"{rows.Count} rows to label: {path}");
     }
 
     private void WriteSummary(string path, int done, IReadOnlyList<string> errors, RunName name, LlmUsage usage)
     {
-        foreach (var error in errors) output.WriteLine($"SELHALO {error}");
-        var cost = ModelPricing.CostUsd(name.Model, usage) is { } usd ? $"{usd:0.00} USD" : "cena neznámá";
-        output.WriteLine($"Hotovo {done}, selhalo {errors.Count}. Vstup {usage.InputTokens}, výstup {usage.OutputTokens} tokenů, hledání {usage.Searches}, {cost}. {path}");
+        foreach (var error in errors) output.WriteLine($"FAILED {error}");
+        var cost = ModelPricing.CostUsd(name.Model, usage) is { } usd ? $"{usd:0.00} USD" : "price unknown";
+        output.WriteLine($"Done {done}, failed {errors.Count}. Tokens {usage.InputTokens} in, {usage.OutputTokens} out, searches {usage.Searches}, {cost}. {path}");
     }
 
     /// <summary>
@@ -236,7 +236,7 @@ public class Commands(Workspace workspace, TextWriter output)
 
         if (failuresInRow >= MaxFailuresInRow)
         {
-            throw new UserException($"Zastaveno, API opakovaně selhává: {lastError} Hotové výsledky zůstaly uložené.");
+            throw new UserException($"Stopped, the API keeps failing: {lastError} Finished results are saved.");
         }
     }
 

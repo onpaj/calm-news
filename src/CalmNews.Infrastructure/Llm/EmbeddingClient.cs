@@ -25,7 +25,7 @@ public class EmbeddingClient(HttpClient http, string apiKey)
             .Select(item => item!["embedding"]!.AsArray().Select(value => (float)value!).ToArray())];
         if (vectors.Length != texts.Count)
         {
-            throw new HttpRequestException($"Embedding API vrátilo {vectors.Length} vektorů místo {texts.Count}.");
+            throw new HttpRequestException($"The embedding API returned {vectors.Length} vectors instead of {texts.Count}.");
         }
 
         return new EmbeddingBatch(vectors, (long?)reply["usage"]?["total_tokens"] ?? 0);
