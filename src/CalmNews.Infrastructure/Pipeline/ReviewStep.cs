@@ -1,0 +1,90 @@
+using CalmNews.Core.Articles;
+using CalmNews.Core.Review;
+using CalmNews.Core.Llm;
+using CalmNews.Infrastructure.Data;
+using CalmNews.Infrastructure.Feeds;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace CalmNews.Infrastructure.Pipeline;
+
+public class ReviewStep(
+    CalmDbContext db, ILlmClient llm, IFullTextClient texts, UsageLog usage, TimeProvider time,
+    IOptions<PipelineOptions> options, ILogger<ReviewStep> logger)
+{
+    // An event that keeps failing must not eat the budget of the others.
+    private const int MaxFailures = 3;
+    private const double WarnShare = 0.8;
+
+    // An older event will not get into a digest any more.
+    private static readonly TimeSpan MaxAge = TimeSpan.FromHours(24);
+    private readonly PipelineOptions _options = options.Value;
+
+    public async Task RunAsync(CancellationToken ct)
+    {
+        var reviewer = new Reviewer(llm, _options.Review);
+        var hasApiFailed = false;
+        foreach (var id in await DueAsync(ct))
+        {
+            var spent = await usage.CallsTodayAsync(Stages.Review, ct);
+            if (spent >= _options.MaxReviewsPerDay) return;
+
+            var isApiFailure = !await ReviewAsync(reviewer, id, ct);
+            if (spent + 1 == (int)Math.Ceiling(_options.MaxReviewsPerDay * WarnShare))
+            {
+                logger.LogWarning(PipelineEvents.BudgetNearlySpent, "Used {Spent} of {Limit} reviews today", spent + 1, _options.MaxReviewsPerDay);
+            }
+
+            // One failure may be the event's own; two in a row mean the API is down.
+            if (isApiFailure && hasApiFailed) return;
+            hasApiFailed = isApiFailure;
+        }
+    }
+
+    private async Task<IReadOnlyList<long>> DueAsync(CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var since = now - MaxAge;
+        var events = await db.Clusters.AsNoTracking()
+            .Where(c => c.LastArticleAt >= since && c.Significance >= ReviewRules.MinSignificance && c.ReviewFailures < MaxFailures)
+            .OrderByDescending(c => c.Significance).ThenByDescending(c => c.SourceCount)
+            .ToListAsync(ct);
+        return [.. events.Where(c => ReviewRules.IsDue(new ReviewCandidate(
+            c.Significance!.Value, c.SourceCount, c.ReviewCount, c.Verdict, c.SourceCountAtReview, c.ReviewedAt), now)).Select(c => c.Id)];
+    }
+
+    /// <returns>False if the API could not be used.</returns>
+    private async Task<bool> ReviewAsync(Reviewer reviewer, long clusterId, CancellationToken ct)
+    {
+        var cluster = await db.Clusters.SingleAsync(c => c.Id == clusterId, ct);
+        var entities = await db.Articles.AsNoTracking().Include(a => a.Source).Where(a => a.ClusterId == clusterId)
+            .OrderByDescending(a => a.Source.Weight).ThenBy(a => a.PublishedAt).ToListAsync(ct);
+        Article[] articles = [.. entities.Select(TriageStep.ToArticle)];
+
+        var outcome = await reviewer.ReviewAsync(articles, await texts.FetchForEventAsync(articles, ct), ct);
+        await usage.AddAsync(Stages.Review, _options.ReviewModel, outcome.Usage, ct);
+        if (outcome.Value is { } review) Apply(cluster, review, outcome.Usage);
+        else
+        {
+            cluster.ReviewFailures++;
+            logger.LogWarning("Review of event {Id} failed: {Error}", clusterId, outcome.Error);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return !outcome.IsApiFailure;
+    }
+
+    private void Apply(Cluster cluster, EventReview review, LlmUsage spent)
+    {
+        var now = time.GetUtcNow();
+        db.ClusterReviews.Add(new ClusterReview
+        {
+            ClusterId = cluster.Id, Value = review, Model = _options.ReviewModel, PromptVersion = ReviewPrompt.Version,
+            CreatedAt = now, InputTokens = spent.InputTokens, OutputTokens = spent.OutputTokens, SearchCount = spent.Searches,
+        });
+        (cluster.NeutralTitle, cluster.Summary, cluster.Verdict) = (review.NeutralTitle, review.Summary, review.Verdict);
+        (cluster.ReviewedAt, cluster.SourceCountAtReview, cluster.ReviewFailures) = (now, cluster.SourceCount, 0);
+        cluster.ReviewCount++;
+    }
+}

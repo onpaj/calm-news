@@ -6,7 +6,7 @@ namespace CalmNews.Core.Review;
 public static class ReviewPrompt
 {
     /// <summary>Raise on every change of the prompt or schema, so old and new reviews stay apart.</summary>
-    public const string Version = "r1";
+    public const string Version = "r2";
 
     public const string System = """
         Jsi ověřovatel faktů pro zpravodajský přehled bez senzací. Dostaneš články různých médií o jedné události a zjistíš, co je o ní opravdu doložené.
@@ -39,10 +39,11 @@ public static class ReviewPrompt
         Všechny texty piš česky.
         """;
 
-    public static string User(IReadOnlyList<Article> articles) =>
+    /// <param name="fullTexts">Full texts by article URL, where they could be downloaded.</param>
+    public static string User(IReadOnlyList<Article> articles, IReadOnlyDictionary<string, string> fullTexts) =>
         $"""
         <articles>
-        {CoreJson.Serialize(articles.Select(a => new { a.Url, a.Source, a.PublishedAt, a.Title, a.Perex }))}
+        {CoreJson.Serialize(articles.Select(a => new { a.Url, a.Source, a.PublishedAt, a.Title, a.Perex, FullText = fullTexts.GetValueOrDefault(a.Url) }))}
         </articles>
         """;
 

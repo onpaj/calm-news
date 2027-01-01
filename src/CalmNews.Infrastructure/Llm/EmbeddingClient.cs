@@ -7,7 +7,7 @@ public record EmbeddingBatch(IReadOnlyList<float[]> Vectors, long Tokens);
 public class EmbeddingClient(HttpClient http, string apiKey)
 {
     public const int MaxBatchSize = 100;
-    private const string Model = "text-embedding-3-small";
+    public const string Model = "text-embedding-3-small";
     private const int Dimensions = 512;
 
     public async Task<EmbeddingBatch> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct)

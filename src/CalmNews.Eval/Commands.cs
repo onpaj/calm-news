@@ -61,7 +61,7 @@ public class Commands(Workspace workspace, TextWriter output)
 
         await RunAllAsync(articles, ParallelTriages, async (article, token) =>
         {
-            var outcome = await triager.TriageAsync(article, token);
+            var outcome = await triager.TriageAsync(article, [], token);
             log.Append(new TriageRecord(article.Url, outcome.Value, outcome.Error, outcome.Usage));
             return outcome.IsApiFailure ? outcome.Error : null;
         }, ct);
@@ -70,7 +70,8 @@ public class Commands(Workspace workspace, TextWriter output)
         WriteSummary(path, run.Scores.Count, run.Errors, run.Name, run.Usage);
     }
 
-    public async Task ReviewAsync(ILlmClient llm, ModelSettings settings, CancellationToken ct)
+    public async Task ReviewAsync(
+        ILlmClient llm, IFullTextClient texts, ModelSettings settings, CancellationToken ct)
     {
         var events = Sheets.ReadEvents(workspace.EventSheet);
         if (events.Count == 0) throw new UserException($"Chybí události v {workspace.EventSheet}. Nejdřív spusť sample-events.");
@@ -89,7 +90,8 @@ public class Commands(Workspace workspace, TextWriter output)
 
         await RunAllAsync(pending, ParallelReviews, async (item, token) =>
         {
-            var outcome = await reviewer.ReviewAsync([.. item.Urls.Select(url => articles[url])], token);
+            Article[] members = [.. item.Urls.Select(url => articles[url])];
+            var outcome = await reviewer.ReviewAsync(members, await texts.FetchForEventAsync(members, token), token);
             log.Append(new ReviewRecord(item.EventId, outcome.Value, outcome.Error, outcome.Usage));
             return outcome.IsApiFailure ? outcome.Error : null;
         }, ct);

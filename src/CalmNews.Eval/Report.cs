@@ -64,7 +64,7 @@ public static class Report
         var text = new StringBuilder($"""
             ## Revize
 
-            Událostí s očekávaným verdiktem: {labelled.Count} z {events.Count}. Model nedostává plné texty (ty přijdou ve fázi 2), vstup proto bude v provozu větší.
+            Událostí s očekávaným verdiktem: {labelled.Count} z {events.Count}. Od verze promptu r2 dostává model i plné texty, pokud je web povolí stáhnout.
 
             | Běh | Shoda verdiktu | Hotovo | Selhalo | S ověřeným odkazem | Zahozené odkazy | Hledání na revizi | Tokeny na revizi (vstup / výstup) | Odhad za měsíc |
             |---|---|---|---|---|---|---|---|---|

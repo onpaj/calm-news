@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/CalmNews.Api/CalmNews.Api.csproj" />
     <Project Path="src/CalmNews.Core/CalmNews.Core.csproj" />
     <Project Path="src/CalmNews.Eval/CalmNews.Eval.csproj" />
     <Project Path="src/CalmNews.Infrastructure/CalmNews.Infrastructure.csproj" />

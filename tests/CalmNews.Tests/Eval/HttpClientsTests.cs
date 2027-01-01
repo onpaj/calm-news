@@ -1,5 +1,5 @@
 using System.Net;
-using CalmNews.Eval;
+using CalmNews.Infrastructure;
 using Polly.Timeout;
 
 namespace CalmNews.Tests.Eval;

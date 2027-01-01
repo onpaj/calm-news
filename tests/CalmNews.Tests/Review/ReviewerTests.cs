@@ -27,7 +27,7 @@ public class ReviewerTests
     private static Task<LlmOutcome<EventReview>> Review(JsonObject json, FakeLlm? llm = null) =>
         new Reviewer(llm ?? new FakeLlm(new LlmResponse("end_turn", json.ToJsonString(), new LlmUsage(1, 1, 1), ["https://urad.cz/tz"])),
                 new ModelSettings("m", "medium"))
-            .ReviewAsync([TestData.Article("https://a.cz/1")], TestContext.Current.CancellationToken);
+            .ReviewAsync([TestData.Article("https://a.cz/1")], new Dictionary<string, string>(), TestContext.Current.CancellationToken);
 
     [Fact]
     public async Task Keeps_only_links_from_search_results_or_event_articles()

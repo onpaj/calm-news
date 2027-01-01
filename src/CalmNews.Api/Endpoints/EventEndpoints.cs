@@ -1,0 +1,77 @@
+using System.Xml.Linq;
+using CalmNews.Core.Triage;
+using CalmNews.Infrastructure.Data;
+using CalmNews.Infrastructure.Email;
+using CalmNews.Infrastructure.Pipeline;
+using Microsoft.EntityFrameworkCore;
+
+namespace CalmNews.Api.Endpoints;
+
+public static class EventEndpoints
+{
+    public const int MaxEvents = 50;
+    private const int FeedDigests = 7;
+    private static readonly TimeSpan DefaultPeriod = TimeSpan.FromHours(24);
+    private static readonly TimeSpan MaxPeriod = TimeSpan.FromDays(7);
+
+    public static void MapEvents(this IEndpointRouteBuilder app)
+    {
+        var events = app.MapGroup("/api/events").AddEndpointFilter(Access.RequireProfile);
+        events.MapGet("/", ListAsync);
+        events.MapGet("/{id:long}", DetailAsync);
+        app.MapGet("/feed.xml", FeedAsync);
+    }
+
+    private static async Task<IResult> ListAsync(
+        HttpContext http, EventQuery query, TimeProvider time, DateTimeOffset? from, DateTimeOffset? to, string? category,
+        double? minSignificance, double? maxSensationalism, string? q, int? limit, CancellationToken ct)
+    {
+        if (category is not null && !TriageCategories.All.Contains(category)) return Results.BadRequest("Neznámá kategorie.");
+        var end = to ?? time.GetUtcNow();
+        var start = from ?? end - DefaultPeriod;
+        if (start > end || end - start > MaxPeriod) return Results.BadRequest($"Období musí mít 0–{MaxPeriod.Days} dní.");
+
+        var own = http.CurrentProfile().Thresholds;
+        var thresholds = own with
+        {
+            MinSignificance = minSignificance ?? own.MinSignificance,
+            MaxSensationalism = maxSensationalism ?? own.MaxSensationalism,
+        };
+        var found = await query.FindAsync(
+            new EventFilter(start, end, thresholds, category, q), Math.Clamp(limit ?? EventQuery.MaxDigestEvents, 1, MaxEvents), ct);
+        return Results.Ok(found.Select(EventSummaryDto.From));
+    }
+
+    private static async Task<IResult> DetailAsync(long id, CalmDbContext db, CancellationToken ct) =>
+        await FindDetailAsync(db, id, ct) is { } detail ? Results.Ok(detail) : Results.NotFound();
+
+    public static async Task<EventDetailDto?> FindDetailAsync(CalmDbContext db, long id, CancellationToken ct)
+    {
+        var cluster = await db.Clusters.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id && c.Significance != null, ct);
+        if (cluster is null) return null;
+
+        var articles = await db.Articles.AsNoTracking().Include(a => a.Source).Where(a => a.ClusterId == id).OrderBy(a => a.PublishedAt).ToListAsync(ct);
+        var review = await db.ClusterReviews.AsNoTracking().Where(r => r.ClusterId == id).OrderByDescending(r => r.CreatedAt).FirstOrDefaultAsync(ct);
+        return EventDetailDto.From(cluster, articles, review);
+    }
+
+    /// <summary>The same events as the daily digests, for RSS readers, which cannot send a cookie.</summary>
+    private static async Task<IResult> FeedAsync(Guid profile, CalmDbContext db, EventQuery query, IConfiguration config, CancellationToken ct)
+    {
+        var digests = await db.Digests.AsNoTracking().Where(d => d.ProfileId == profile).OrderByDescending(d => d.Date).Take(FeedDigests).ToListAsync(ct);
+        if (digests.Count == 0 && !await db.Profiles.AnyAsync(p => p.Id == profile, ct)) return Results.NotFound();
+
+        var baseUrl = (config["BaseUrl"] ?? "").TrimEnd('/');
+        var events = (await query.ByIdsAsync([.. digests.SelectMany(d => d.ClusterIds)], ct)).ToDictionary(c => c.Id);
+        var items = digests.SelectMany(d => d.ClusterIds.Where(events.ContainsKey).Select(id => new XElement("item",
+            new XElement("title", events[id].NeutralTitle),
+            new XElement("link", $"{baseUrl}/udalost/{id}"),
+            new XElement("guid", new XAttribute("isPermaLink", "false"), $"calm-news-{id}"),
+            new XElement("pubDate", d.CreatedAt.ToString("R")),
+            new XElement("description", $"{events[id].Summary} ({DigestEmail.Label(events[id])})"))));
+        var xml = new XElement("rss", new XAttribute("version", "2.0"), new XElement("channel",
+            new XElement("title", "calm-news"), new XElement("link", baseUrl + "/"),
+            new XElement("description", "Denní přehled zpráv bez senzací"), new XElement("language", "cs"), items));
+        return Results.Text("""<?xml version="1.0" encoding="utf-8"?>""" + "\n" + xml, "application/rss+xml; charset=utf-8");
+    }
+}

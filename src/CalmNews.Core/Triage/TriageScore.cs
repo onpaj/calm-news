@@ -3,13 +3,16 @@ using System.Text.Json.Serialization;
 
 namespace CalmNews.Core.Triage;
 
-public enum ContentType { News, Analysis, Commentary, Interview, Live, Advertorial, Other }
+public enum ContentType { News, Analysis, Commentary, Interview, Live, Advertorial, Roundup, Other }
 
 public enum GeoScope { Local, Cz, Europe, World }
 
 public enum KeywordKind { Topic, Person, Org, Place }
 
 public record Keyword([property: JsonPropertyName("keyword")] string Text, KeywordKind Kind);
+
+/// <summary>An existing event the article might belong to.</summary>
+public record ClusterCandidate(long Id, string Title, DateTimeOffset LastArticleAt);
 
 public static class TriageCategories
 {
@@ -32,6 +35,9 @@ public record TriageScore(
     string OneLineSummary)
 {
     private const double MaxScore = 10;
+
+    /// <summary>The candidate event the article belongs to, if any was offered and fits.</summary>
+    public long? ClusterChoice { get; init; }
 
     [JsonIgnore]
     public string MainCategory => Categories.MaxBy(category => category.Value).Key;

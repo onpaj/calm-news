@@ -7,6 +7,8 @@ public static class EventSignificance
 
     /// <summary>Highest source-weighted article score plus a bonus for each further source.</summary>
     public static double Calculate(IReadOnlyCollection<(double Significance, double SourceWeight, string Source)> articles) =>
-        articles.Max(a => a.Significance * a.SourceWeight)
-        + Math.Min(MaxBonus, BonusPerSource * (articles.Select(a => a.Source).Distinct().Count() - 1));
+        Calculate(articles.Max(a => a.Significance * a.SourceWeight), articles.Select(a => a.Source).Distinct().Count());
+
+    public static double Calculate(double highestWeightedScore, int sourceCount) =>
+        highestWeightedScore + Math.Min(MaxBonus, BonusPerSource * (sourceCount - 1));
 }

@@ -2,6 +2,7 @@ using CalmNews.Core.Articles;
 using CalmNews.Core.Llm;
 using CalmNews.Core.Triage;
 using CalmNews.Eval;
+using CalmNews.Infrastructure.Feeds;
 
 namespace CalmNews.Tests.Eval;
 
@@ -67,6 +68,11 @@ public sealed class CommandsTests : IDisposable
         }
     }
 
+    private sealed class NoTexts : IFullTextClient
+    {
+        public Task<string?> FetchAsync(string url, CancellationToken ct) => Task.FromResult<string?>(null);
+    }
+
     [Fact]
     public async Task Triage_pays_only_for_articles_without_a_score()
     {
@@ -123,7 +129,7 @@ public sealed class CommandsTests : IDisposable
         Assert.Equal(before.Single(e => e.Urls.SequenceEqual(again.Urls)).EventId, again.EventId);
 
         var llm = new ScriptedLlm("{}");
-        await _commands.ReviewAsync(llm, Settings, Ct);
+        await _commands.ReviewAsync(llm, new NoTexts(), Settings, Ct);
         Assert.Equal(1, llm.Calls);
     }
 
@@ -134,8 +140,8 @@ public sealed class CommandsTests : IDisposable
         Sheets.Write(_workspace.EventSheet, [new EventRow { EventId = "e1", Urls = "https://a.cz/0" }]);
         var llm = new ScriptedLlm(Review.ReviewerTests.ReviewJson(["https://a.cz/0"], null).ToJsonString());
 
-        await _commands.ReviewAsync(llm, Settings, Ct);
-        await _commands.ReviewAsync(llm, Settings, Ct);
+        await _commands.ReviewAsync(llm, new NoTexts(), Settings, Ct);
+        await _commands.ReviewAsync(llm, new NoTexts(), Settings, Ct);
 
         Assert.Equal(1, llm.Calls);
     }
