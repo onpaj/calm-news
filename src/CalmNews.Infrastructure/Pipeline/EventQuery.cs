@@ -47,12 +47,12 @@ public class EventQuery(CalmDbContext db, TopicStore topics)
             .Take(limit)];
     }
 
-    /// <summary>Topic level of each event. Events without keywords are missing, and so are all of them when the reader has taught nothing.</summary>
+    /// <summary>Topic level of each event. Events without a keyword the reader has a level for are missing, which counts as level 0.</summary>
     private async Task<IReadOnlyDictionary<long, double>> TopicLevelsAsync(
         IReadOnlyCollection<Cluster> events, IReadOnlyDictionary<string, int>? levels, CancellationToken ct)
     {
         if (levels is not { Count: > 0 }) return FrozenDictionary<long, double>.Empty;
-        var keywords = await topics.KeywordsAsync([.. events.Select(c => c.Id)], ct);
+        var keywords = await topics.KeywordsAsync([.. events.Select(c => c.Id)], ct, [.. levels.Keys]);
         return keywords.ToDictionary(k => k.Key, k => TopicPreferences.Level(k.Value.Select(x => x.Keyword), levels));
     }
 

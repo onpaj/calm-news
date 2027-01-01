@@ -549,6 +549,17 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_latest_of_equally_ranked_events_comes_first()
+    {
+        _app.World.Publish("ct24", "Starší", 0, 6, at: _app.World.Now.AddHours(-3));
+        _app.World.Publish("novinky", "Novější", 1.5, 6, at: _app.World.Now.AddHours(-1));
+        await _app.Pipeline.CollectAsync(Ct);
+        var (client, _) = await ReaderAsync();
+
+        Assert.Equal(["Novější", "Starší"], await TitlesAsync(client));
+    }
+
+    [Fact]
     public async Task Lifted_minor_events_do_not_push_an_important_one_out_of_its_section()
     {
         _app.World.Publish("ct24", "Zlato", 0, 6.6, category: "sport", keywords: [("hokej", "topic")]);

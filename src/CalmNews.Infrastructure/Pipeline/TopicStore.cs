@@ -9,15 +9,18 @@ namespace CalmNews.Infrastructure.Pipeline;
 public class TopicStore(CalmDbContext db)
 {
     /// <summary>Keywords of each event that are not places, with the number of its articles that carry them. Events without any are missing.</summary>
+    /// <param name="only">Leaves out every other keyword; null leaves out none.</param>
     public async Task<IReadOnlyDictionary<long, IReadOnlyList<EventKeyword>>> KeywordsAsync(
-        IReadOnlyCollection<long> clusterIds, CancellationToken ct)
+        IReadOnlyCollection<long> clusterIds, CancellationToken ct, IReadOnlyCollection<string>? only = null)
     {
+        var wanted = db.ArticleKeywords.Where(k => k.Kind != KeywordKind.Place);
+        if (only is not null) wanted = wanted.Where(k => only.Contains(k.Keyword));
+
         // An article carries a keyword once, so the rows of a group are distinct articles.
         var rows = await (
             from article in db.Articles
             where article.ClusterId != null && clusterIds.Contains(article.ClusterId.Value)
-            join keyword in db.ArticleKeywords on article.Id equals keyword.ArticleId
-            where keyword.Kind != KeywordKind.Place
+            join keyword in wanted on article.Id equals keyword.ArticleId
             group keyword by new { ClusterId = article.ClusterId!.Value, keyword.Keyword } into carried
             select new { carried.Key.ClusterId, carried.Key.Keyword, Articles = carried.Count() })
             .ToListAsync(ct);
