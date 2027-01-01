@@ -104,8 +104,8 @@ const sections = (events: EventSummary[]): Section[] =>
 function CategorySection({ category, start, events }: Section) {
   const titleId = useId()
   return (
-    <section aria-labelledby={titleId} className="mt-12 border-t border-line pt-4">
-      <h2 id={titleId} className="text-sm tracking-widest text-slate uppercase">
+    <section aria-labelledby={titleId} className="mt-14 border-t-4 border-deep pt-3">
+      <h2 id={titleId} className="font-serif text-3xl font-semibold text-deep sm:text-4xl">
         {categoryLabel(category)}
       </h2>
       <ol>
