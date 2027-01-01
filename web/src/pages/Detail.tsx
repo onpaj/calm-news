@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import type { MouseEvent, ReactNode } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api, ApiError, type EventDetail } from '../api'
 import { Loading, Problem } from '../components/Layout'
 import { Moon, VerdictLabel } from '../components/Moon'
 import { CATEGORIES, CLAIMS, hostOf, isWebLink, shortTime, sourceCount, VERDICTS } from '../labels'
+import { isPlainClick } from '../overviewMemory'
 import { useLoad } from '../useLoad'
 
 const NOT_FOUND = 404
@@ -19,10 +20,18 @@ export function Detail() {
 
 function Event({ event }: { event: EventDetail }) {
   const { review } = event
+  const location = useLocation()
+  const navigate = useNavigate()
+  // Back in history, so that the overview is the one the reader left.
+  const back = (click: MouseEvent) => {
+    if (!location.state?.fromOverview || !isPlainClick(click)) return
+    click.preventDefault()
+    void navigate(-1)
+  }
   return (
     <article className="rise mt-6">
       <p className="text-sm text-slate">
-        <Link to="/" className="underline underline-offset-4">
+        <Link to="/" onClick={back} className="underline underline-offset-4">
           Přehled
         </Link>{' '}
         / {CATEGORIES[event.category] ?? 'Ostatní'}

@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react'
 import { Link } from 'react-router'
 import type { EventSummary } from '../api'
 import { categoryLabel, sourceCount } from '../labels'
@@ -10,9 +11,11 @@ interface EventItemProps {
   /** The heading of the section already says the category. */
   isInSection: boolean
   onToggleRead: () => void
+  /** The link to the event was clicked. */
+  onOpen: (click: MouseEvent) => void
 }
 
-export function EventItem({ event, isInSection, onToggleRead }: EventItemProps) {
+export function EventItem({ event, isInSection, onToggleRead, onOpen }: EventItemProps) {
   const Title = isInSection ? 'h3' : 'h2'
   const titleId = `udalost-${event.id}`
   const toggleLabel = event.isRead ? 'Vrátit mezi nepřečtené' : 'Přečteno'
@@ -29,7 +32,7 @@ export function EventItem({ event, isInSection, onToggleRead }: EventItemProps) 
           {/* Dimmed as one: a summary with its own opacity would lie above the stretched link and take its clicks. */}
           <div className={dimmed}>
             <Title id={titleId} className="font-serif text-xl leading-snug text-balance sm:text-2xl">
-              <Link to={`/udalost/${event.id}`} className="decoration-line underline-offset-4 after:absolute after:inset-0 group-hover:underline">
+              <Link to={`/udalost/${event.id}`} state={{ fromOverview: true }} onClick={onOpen} className="decoration-line underline-offset-4 after:absolute after:inset-0 group-hover:underline">
                 {event.title}
               </Link>
             </Title>

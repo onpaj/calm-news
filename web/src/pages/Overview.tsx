@@ -1,9 +1,11 @@
-import { useId, useRef, useState, type RefObject } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
+import { useLocation } from 'react-router'
 import { api, type EventSummary } from '../api'
 import { EventItem } from '../components/EventItem'
 import { InstallDialog, InstallLine } from '../components/Install'
 import { Loading, Problem } from '../components/Layout'
 import { CATEGORIES, categoryLabel, longDate } from '../labels'
+import { isPlainClick, recallOverview, rememberOverview } from '../overviewMemory'
 import { useLoad } from '../useLoad'
 import { useReadToggles } from '../useReadToggles'
 
@@ -15,20 +17,33 @@ interface EventListProps {
   /** The server did return events, so an empty list means they have all been read. */
   hasLoaded: boolean
   onToggleRead: (event: EventSummary) => void
+  onOpen: (click: MouseEvent) => void
+  /** The list was already seen, so it does not enter again. */
+  isRestored: boolean
   /** The closing text, focusable from code. */
   endRef: RefObject<HTMLParagraphElement | null>
 }
 
 export function Overview() {
-  const [filter, setFilter] = useState({ q: '', category: '', includeRead: false })
-  const [text, setText] = useState('')
-  const { data, error } = useLoad(JSON.stringify(filter), () => api.events(filter))
+  const { key: locationKey } = useLocation()
+  const [snapshot] = useState(() => recallOverview(locationKey))
+  const [filter, setFilter] = useState(snapshot?.filter ?? { q: '', category: '', includeRead: false })
+  const [text, setText] = useState(filter.q)
+  const { data, error } = useLoad(JSON.stringify(filter), () => api.events(filter), snapshot?.events)
   const read = useReadToggles(data)
   const endRef = useRef<HTMLParagraphElement>(null)
   const isFiltered = filter.q !== '' || filter.category !== ''
   // A search looks through read events too, as the server does.
   const isShowingRead = filter.includeRead || filter.q !== ''
   const events = data?.map(read.apply).filter((event) => isShowingRead || !event.isRead)
+  const isRestored = snapshot !== undefined && data === snapshot.events
+  // Before the first paint, so that the top of the page does not flash by.
+  useLayoutEffect(() => {
+    if (snapshot) window.scrollTo(0, snapshot.scrollY)
+  }, [snapshot])
+  const remember = (click: MouseEvent) => {
+    if (data && isPlainClick(click)) rememberOverview({ locationKey, filter, events: data.map(read.apply), scrollY: window.scrollY })
+  }
 
   return (
     <>
@@ -83,7 +98,7 @@ export function Overview() {
       {error ? (
         <Problem error={error} />
       ) : events ? (
-        <EventList events={events} isFiltered={isFiltered} hasLoaded={data!.length > 0} onToggleRead={read.toggle} endRef={endRef} />
+        <EventList events={events} isFiltered={isFiltered} hasLoaded={data!.length > 0} onToggleRead={read.toggle} onOpen={remember} isRestored={isRestored} endRef={endRef} />
       ) : (
         <Loading />
       )}
@@ -93,7 +108,7 @@ export function Overview() {
   )
 }
 
-function EventList({ events, isFiltered, hasLoaded, onToggleRead, endRef }: EventListProps) {
+function EventList({ events, isFiltered, hasLoaded, endRef, ...rowProps }: EventListProps) {
   if (events.length === 0) {
     const unfiltered = hasLoaded ? 'Všechno přečteno. Hezký den.' : 'Za posledních 24 hodin se nestalo nic nového, co by prošlo tvým nastavením.'
     return (
@@ -108,11 +123,11 @@ function EventList({ events, isFiltered, hasLoaded, onToggleRead, endRef }: Even
       {isFiltered ? (
         <ol className="mt-10">
           {events.map((event, index) => (
-            <EventRow key={event.id} event={event} index={index} isInSection={false} onToggleRead={onToggleRead} />
+            <EventRow key={event.id} event={event} index={index} isInSection={false} {...rowProps} />
           ))}
         </ol>
       ) : (
-        sections(events).map((section) => <CategorySection key={section.category} {...section} onToggleRead={onToggleRead} />)
+        sections(events).map((section) => <CategorySection key={section.category} {...section} {...rowProps} />)
       )}
       <footer className="mt-6 border-t border-ink pt-5 text-center font-serif text-lg text-slate">
         <p ref={endRef} tabIndex={-1}>
@@ -140,7 +155,9 @@ const sections = (events: EventSummary[]): Section[] =>
       : [...done, { category, start: index, events: [event] }]
   }, [])
 
-function CategorySection({ category, start, events, onToggleRead }: Section & Pick<EventListProps, 'onToggleRead'>) {
+type RowProps = Pick<EventListProps, 'onToggleRead' | 'onOpen' | 'isRestored'>
+
+function CategorySection({ category, start, events, ...rowProps }: Section & RowProps) {
   const titleId = useId()
   return (
     <section aria-labelledby={titleId} className="mt-14 border-t-4 border-deep pt-3">
@@ -149,25 +166,24 @@ function CategorySection({ category, start, events, onToggleRead }: Section & Pi
       </h2>
       <ol>
         {events.map((event, index) => (
-          <EventRow key={event.id} event={event} index={start + index} isInSection onToggleRead={onToggleRead} />
+          <EventRow key={event.id} event={event} index={start + index} isInSection {...rowProps} />
         ))}
       </ol>
     </section>
   )
 }
 
-interface EventRowProps {
+interface EventRowProps extends RowProps {
   event: EventSummary
   /** Position on the page, which delays the entrance. */
   index: number
   isInSection: boolean
-  onToggleRead: (event: EventSummary) => void
 }
 
-function EventRow({ event, index, isInSection, onToggleRead }: EventRowProps) {
+function EventRow({ event, index, isInSection, isRestored, onToggleRead, onOpen }: EventRowProps) {
   return (
-    <li className="rise" style={{ animationDelay: `${index * STAGGER_MS}ms` }}>
-      <EventItem event={event} isInSection={isInSection} onToggleRead={() => onToggleRead(event)} />
+    <li className={isRestored ? undefined : 'rise'} style={isRestored ? undefined : { animationDelay: `${index * STAGGER_MS}ms` }}>
+      <EventItem event={event} isInSection={isInSection} onToggleRead={() => onToggleRead(event)} onOpen={onOpen} />
     </li>
   )
 }

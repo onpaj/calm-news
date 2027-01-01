@@ -5,6 +5,7 @@ import { useHelp } from '../components/Help'
 import { InstallSetting } from '../components/Install'
 import { Loading, Problem } from '../components/Layout'
 import { CATEGORIES } from '../labels'
+import { forgetOverview } from '../overviewMemory'
 import { useLoad } from '../useLoad'
 import { CATEGORIES_HELP, DIGEST_HELP, NEGATIVITY_HELP, SENSATIONALISM_HELP, SIGNIFICANCE_HELP } from './settingsHelp'
 
@@ -35,6 +36,8 @@ function SettingsForm({ initial }: { initial: Profile }) {
   const save = async () => {
     try {
       setProfile(await api.saveProfile(profile))
+      // The settings decide what the overview holds.
+      forgetOverview()
       setStatus({ text: 'Uloženo.', isError: false })
     } catch (error) {
       setStatus({ text: error instanceof ApiError ? error.message : 'Uložení se nepovedlo.', isError: true })
