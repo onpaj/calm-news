@@ -9,6 +9,6 @@ A news digest without sensationalism. The application downloads the RSS feeds of
 
 Tests: `dotnet test` (.NET 10 SDK and Docker), and `npm test` in the folders `web` and `release` (Node 26.13 or newer for `release`).
 
-Commits and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org), because the version is computed from them. CI checks them.
+Commits and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org), because the version is computed from the commits. CI checks them. A title counts only when the pull request is squashed: with a merge commit, `feat` or `!` has to be on a commit.
 
 Code, comments and documentation are in English. The product itself is for Czech readers, so its web pages, e-mails, prompts and the sample data in tests are in Czech.
