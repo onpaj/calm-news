@@ -8,7 +8,7 @@ import { CATEGORIES } from './labels'
 
 const event: EventDetail = {
   id: 7, title: 'Vláda schválila rozpočet', summary: 'Shrnutí.', category: 'economy', significance: 7, sourceCount: 3, articleCount: 4,
-  verdict: 'disputed', lastArticleAt: '2027-01-04T05:00:00Z',
+  verdict: 'disputed', lastArticleAt: '2027-01-04T05:00:00Z', isRead: false,
   review: {
     claims: [{ text: 'Schodek klesne.', status: 'reported', sources: ['https://www.urad.cz/tz', 'javascript:alert(1)'] }],
     context: 'Kontext', unknowns: '', primarySourceUrl: null, hypeScore: 2, confidence: 'high', sources: [], createdAt: '2027-01-04T05:10:00Z',
@@ -20,9 +20,13 @@ const profile: Profile = {
   thresholds: { minSignificance: 5, maxSensationalism: 7, maxNegativity: 10, categories: {}, categoryOrder: [] },
 }
 
-function open(path: string, routes: Record<string, [number, unknown]>) {
+type Reply = [number, unknown]
+
+/** A function instead of a reply lets a test decide when, and with what, each call is answered. */
+function open(path: string, routes: Record<string, Reply | (() => Promise<Reply>)>) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-    const [status, body] = routes[`${init?.method ?? 'GET'} ${url}`] ?? [404, null]
+    const route = routes[`${init?.method ?? 'GET'} ${url}`] ?? [404, null]
+    const [status, body] = typeof route === 'function' ? await route() : route
     return new Response(status === 204 ? null : JSON.stringify(body), { status })
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -166,4 +170,102 @@ test('invalid invitation says so', async () => {
   open('/pozvanka/stara', {})
   await userEvent.click(screen.getByRole('button', { name: 'Otevřít přehled' }))
   expect((await screen.findByRole('alert')).textContent).toContain('neplatí')
+})
+
+test('button marks an event read with the label seen and removes it', async () => {
+  const fetchMock = open('/', { 'GET /api/events': [200, [event]], 'PUT /api/events/7/read': [204, null] })
+  await userEvent.click(await screen.findByRole('button', { name: 'Přečteno' }))
+  expect(screen.queryByRole('link', { name: event.title })).toBeNull()
+  expect(await screen.findByText('Všechno přečteno. Hezký den.')).toBeTruthy()
+  const [url, init] = fetchMock.mock.calls.at(-1)!
+  expect([url, init!.method, JSON.parse(init!.body as string)]).toEqual(['/api/events/7/read', 'PUT', { verdict: 'disputed' }])
+})
+
+test('event returns when the server refuses', async () => {
+  open('/', { 'GET /api/events': [200, [event]], 'PUT /api/events/7/read': [500, null] })
+  await userEvent.click(await screen.findByRole('button', { name: 'Přečteno' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Nepodařilo se to uložit. Zkus to znovu.')
+  expect(screen.getByRole('link', { name: event.title })).toBeTruthy()
+})
+
+test('read events are shown on request and can be returned', async () => {
+  const fetchMock = open('/', {
+    'GET /api/events': [200, []],
+    'GET /api/events?includeRead=true': [200, [{ ...event, isRead: true }]],
+    'DELETE /api/events/7/read': [204, null],
+  })
+  await userEvent.click(await screen.findByLabelText('Zobrazit přečtené'))
+  await userEvent.click(await screen.findByRole('button', { name: 'Vrátit mezi nepřečtené' }))
+  expect(await screen.findByRole('button', { name: 'Přečteno' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: event.title })).toBeTruthy()
+  expect(fetchMock.mock.calls.at(-1)![1]!.method).toBe('DELETE')
+})
+
+test('empty overview says nothing new happened', async () => {
+  open('/', { 'GET /api/events': [200, []] })
+  expect(await screen.findByText(/nestalo nic nového/)).toBeTruthy()
+})
+
+test('late failure does not overwrite a newer toggle of the same event', async () => {
+  // Arrange: only the first PUT is left unanswered
+  let fail = () => {}
+  const first = new Promise<Reply>((resolve) => (fail = () => resolve([500, null])))
+  const replies = [first, Promise.resolve<Reply>([204, null])]
+  open('/', {
+    'GET /api/events': [200, []],
+    'GET /api/events?includeRead=true': [200, [event]],
+    'PUT /api/events/7/read': () => replies.shift()!,
+    'DELETE /api/events/7/read': [204, null],
+  })
+  await userEvent.click(await screen.findByLabelText('Zobrazit přečtené'))
+  await userEvent.click(await screen.findByRole('button', { name: 'Přečteno' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Vrátit mezi nepřečtené' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Přečteno' }))
+
+  // Act
+  fail()
+
+  // Assert
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Vrátit mezi nepřečtené' })).toBeTruthy()
+})
+
+test('failed return keeps the earlier saved mark, and the next success clears the message', async () => {
+  const replies: Reply[] = [[500, null], [204, null]]
+  open('/', {
+    'GET /api/events': [200, []],
+    'GET /api/events?includeRead=true': [200, [event]],
+    'PUT /api/events/7/read': [204, null],
+    'DELETE /api/events/7/read': async () => replies.shift()!,
+  })
+  await userEvent.click(await screen.findByLabelText('Zobrazit přečtené'))
+  await userEvent.click(await screen.findByRole('button', { name: 'Přečteno' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Vrátit mezi nepřečtené' }))
+  expect(await screen.findByRole('alert')).toBeTruthy()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Vrátit mezi nepřečtené' }))
+
+  expect(await screen.findByRole('button', { name: 'Přečteno' })).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('reloaded list replaces what was toggled before', async () => {
+  open('/', {
+    'GET /api/events': [200, [event]],
+    'GET /api/events?category=economy': [200, [event]],
+    'PUT /api/events/7/read': [204, null],
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Přečteno' }))
+
+  await userEvent.selectOptions(screen.getByLabelText('Kategorie'), 'Ekonomika')
+
+  expect(await screen.findByRole('button', { name: 'Přečteno' })).toBeTruthy()
+})
+
+test('search shows read events and says they are read', async () => {
+  open('/', { 'GET /api/events': [200, []], 'GET /api/events?q=rozpo%C4%8Det': [200, [{ ...event, isRead: true }]] })
+  await userEvent.type(await screen.findByLabelText('Hledat v událostech'), 'rozpočet{Enter}')
+  expect(await screen.findByText('(přečteno)')).toBeTruthy()
+  const button = screen.getByRole('button', { name: 'Vrátit mezi nepřečtené' })
+  expect(document.getElementById(button.getAttribute('aria-describedby')!)!.textContent).toBe(event.title)
 })

@@ -11,6 +11,7 @@ export interface EventSummary {
   articleCount: number
   verdict: Verdict | null
   lastArticleAt: string
+  isRead: boolean
 }
 
 export interface Claim {
@@ -81,11 +82,14 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
 }
 
 export const api = {
-  events: (filter: { q: string; category: string }) => {
-    const query = new URLSearchParams(Object.entries(filter).filter(([, value]) => value !== ''))
+  events: ({ q, category, includeRead }: { q: string; category: string; includeRead: boolean }) => {
+    const params = { q, category, includeRead: includeRead ? 'true' : '' }
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== ''))
     return request<EventSummary[]>(`/api/events${query.size > 0 ? `?${query}` : ''}`)
   },
   event: (id: string) => request<EventDetail>(`/api/events/${encodeURIComponent(id)}`),
+  markRead: (id: number, verdict: Verdict | null) => request<void>(`/api/events/${id}/read`, 'PUT', { verdict }),
+  markUnread: (id: number) => request<void>(`/api/events/${id}/read`, 'DELETE'),
   profile: () => request<Profile>('/api/profile'),
   saveProfile: (profile: Profile) => request<Profile>('/api/profile', 'PUT', profile),
   deleteProfile: () => request<void>('/api/profile', 'DELETE'),
