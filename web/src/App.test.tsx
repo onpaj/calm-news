@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -37,6 +37,7 @@ function open(path: string, routes: Record<string, Reply | (() => Promise<Reply>
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 test('overview lists events with verdict and ends', async () => {
@@ -268,4 +269,127 @@ test('search shows read events and says they are read', async () => {
   expect(await screen.findByText('(přečteno)')).toBeTruthy()
   const button = screen.getByRole('button', { name: 'Vrátit mezi nepřečtené' })
   expect(document.getElementById(button.getAttribute('aria-describedby')!)!.textContent).toBe(event.title)
+})
+
+function drag(element: Element, moves: [number, number][], pointerType = 'touch') {
+  fireEvent.pointerDown(element, { pointerId: 1, pointerType, clientX: 300, clientY: 100 })
+  for (const [x, y] of moves) fireEvent.pointerMove(element, { pointerId: 1, pointerType, clientX: x, clientY: y })
+  const [x, y] = moves.at(-1)!
+  fireEvent.pointerUp(element, { pointerId: 1, pointerType, clientX: x, clientY: y })
+}
+const markRoutes: Record<string, Reply> = { 'GET /api/events': [200, [event]], 'PUT /api/events/7/read': [204, null] }
+const wasMarked = (fetchMock: ReturnType<typeof open>) => fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')
+const wasOpened = (fetchMock: ReturnType<typeof open>) => fetchMock.mock.calls.some(([url]) => url === '/api/events/7')
+
+test('swiping left marks an event read', async () => {
+  const fetchMock = open('/', { ...markRoutes })
+  drag(await screen.findByRole('article'), [[280, 102], [190, 104]])
+  expect(await screen.findByText('Všechno přečteno. Hezký den.')).toBeTruthy()
+  expect(wasMarked(fetchMock)).toBe(true)
+})
+
+test.each([
+  ['short swipe', [[280, 100], [250, 100]], 'touch'],
+  ['swipe to the right', [[320, 100], [420, 100]], 'touch'],
+  ['vertical drag', [[296, 160], [150, 240]], 'touch'],
+  ['mouse drag', [[280, 100], [150, 100]], 'mouse'],
+] as const)('%s does not swipe', async (_name, moves, pointerType) => {
+  const fetchMock = open('/', { ...markRoutes })
+  drag(await screen.findByRole('article'), moves.map(([x, y]) => [x, y]), pointerType)
+  expect(screen.getByRole('link', { name: event.title })).toBeTruthy()
+  expect(wasMarked(fetchMock)).toBe(false)
+})
+
+test('drag does not open the detail', async () => {
+  const fetchMock = open('/', { ...markRoutes, 'GET /api/events/7': [200, event] })
+  drag(await screen.findByRole('article'), [[280, 100], [250, 100]])
+  fireEvent.click(screen.getByRole('link', { name: event.title }))
+  expect(wasOpened(fetchMock)).toBe(false)
+})
+
+test.each([
+  ['to the right', [[320, 100], [420, 100]]],
+  ['downwards', [[300, 160]]],
+] as const)('drag %s does not open the detail either', async (_name, moves) => {
+  const fetchMock = open('/', { ...markRoutes, 'GET /api/events/7': [200, event] })
+  drag(await screen.findByRole('article'), moves.map(([x, y]) => [x, y]))
+  fireEvent.click(screen.getByRole('link', { name: event.title }))
+  expect(wasOpened(fetchMock)).toBe(false)
+})
+
+test('a tap after a drag opens the detail', async () => {
+  const fetchMock = open('/', { ...markRoutes, 'GET /api/events/7': [200, event] })
+  drag(await screen.findByRole('article'), [[250, 100]])
+  const link = screen.getByRole('link', { name: event.title })
+  fireEvent.pointerDown(link, { pointerId: 2, pointerType: 'touch', clientX: 300, clientY: 100 })
+  fireEvent.pointerUp(link, { pointerId: 2, pointerType: 'touch', clientX: 300, clientY: 100 })
+  fireEvent.click(link)
+  expect(wasOpened(fetchMock)).toBe(true)
+})
+
+test('a click without a pointer opens the detail once the drag is over', async () => {
+  const fetchMock = open('/', { ...markRoutes, 'GET /api/events/7': [200, event] })
+  const article = await screen.findByRole('article')
+  vi.useFakeTimers()
+  drag(article, [[250, 100]])
+  vi.advanceTimersByTime(1000)
+  fireEvent.click(screen.getByRole('link', { name: event.title }))
+  expect(wasOpened(fetchMock)).toBe(true)
+})
+
+test('content follows the finger over a labelled strip', async () => {
+  open('/', { ...markRoutes })
+  const article = await screen.findByRole('article')
+  fireEvent.pointerDown(article, { pointerId: 1, pointerType: 'pen', clientX: 300, clientY: 100 })
+  fireEvent.pointerMove(article, { pointerId: 1, pointerType: 'pen', clientX: 250, clientY: 100 })
+  expect(article.parentElement!.style.transform).toBe('translateX(-50px)')
+  expect(article.parentElement!.previousElementSibling!.getAttribute('aria-hidden')).toBe('true')
+  expect(article.parentElement!.previousElementSibling!.textContent).toBe('Přečteno')
+
+  fireEvent.pointerMove(article, { pointerId: 1, pointerType: 'pen', clientX: 380, clientY: 100 })
+  expect(article.parentElement!.style.transform).toBe('')
+
+  fireEvent.pointerMove(article, { pointerId: 1, pointerType: 'pen', clientX: 100, clientY: 100 })
+  fireEvent.pointerCancel(article, { pointerId: 1, pointerType: 'pen' })
+  expect(article.parentElement!.style.transform).toBe('')
+})
+
+test('a second finger neither disturbs nor completes a drag', async () => {
+  const fetchMock = open('/', { ...markRoutes })
+  const article = await screen.findByRole('article')
+  const first = { pointerId: 1, pointerType: 'touch', clientY: 100 }
+  const second = { pointerId: 2, pointerType: 'touch', clientY: 100 }
+  fireEvent.pointerDown(article, { ...first, clientX: 300 })
+  fireEvent.pointerMove(article, { ...first, clientX: 250 })
+
+  fireEvent.pointerDown(article, { ...second, clientX: 300 })
+  fireEvent.pointerMove(article, { ...second, clientX: 100 })
+  fireEvent.pointerUp(article, { ...second, clientX: 100 })
+  expect(wasMarked(fetchMock)).toBe(false)
+  expect(article.parentElement!.style.transform).toBe('translateX(-50px)')
+
+  fireEvent.pointerUp(article, { ...first, clientX: 150 })
+  expect(wasMarked(fetchMock)).toBe(true)
+})
+
+test('one drag swipes once, and an item that stays returns to its place', async () => {
+  const fetchMock = open('/', { 'GET /api/events': [200, []], 'GET /api/events?includeRead=true': [200, [event]], 'PUT /api/events/7/read': [204, null] })
+  await userEvent.click(await screen.findByLabelText('Zobrazit přečtené'))
+  const article = await screen.findByRole('article')
+  drag(article, [[190, 100]])
+  fireEvent.pointerUp(article, { pointerId: 1, pointerType: 'touch', clientX: 190, clientY: 100 })
+  expect(await screen.findByRole('button', { name: 'Vrátit mezi nepřečtené' })).toBeTruthy()
+  expect(article.parentElement!.style.transform).toBe('')
+  expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1)
+})
+
+test.each([
+  ['touch', false],
+  ['pen', false],
+  ['mouse', true],
+])('native dragging of the title during a %s drag is allowed: %s', async (pointerType, isAllowed) => {
+  open('/', { ...markRoutes })
+  const link = await screen.findByRole('link', { name: event.title })
+  fireEvent.pointerDown(link, { pointerId: 1, pointerType, clientX: 300, clientY: 100 })
+  expect(fireEvent.dragStart(link)).toBe(isAllowed)
 })
