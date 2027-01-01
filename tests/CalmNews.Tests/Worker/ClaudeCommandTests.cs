@@ -84,16 +84,19 @@ public class ClaudeCommandTests
                 ["HOME"] = "/home/me",
                 ["PATH"] = "/bin",
                 ["CLAUDE_CODE_DISABLE_ATTACHMENTS"] = "1",
+                ["CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO"] = "1",
             },
             environment);
     }
 
-    [Fact]
-    public void Attachments_stay_disabled_whatever_the_parent_says()
+    [Theory]
+    [InlineData("CLAUDE_CODE_DISABLE_ATTACHMENTS")]
+    [InlineData("CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO")]
+    public void Protection_stays_on_whatever_the_parent_says(string name)
     {
-        var environment = ClaudeCommand.Environment(new Dictionary<string, string> { ["CLAUDE_CODE_DISABLE_ATTACHMENTS"] = "0" });
+        var environment = ClaudeCommand.Environment(new Dictionary<string, string> { [name] = "0" });
 
-        Assert.Equal("1", environment["CLAUDE_CODE_DISABLE_ATTACHMENTS"]);
+        Assert.Equal("1", environment[name]);
     }
 
     [Fact]

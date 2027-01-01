@@ -443,7 +443,7 @@ public sealed class WorkerLoopTests : IDisposable
         _server.Add(Triage);
         await Until(() => _server.Results.Count == 2);
 
-        Assert.Equal(new WorkerFailure(WorkerFailureKind.Error, "broken"), _server.Results.First().Result.Failure);
+        Assert.Equal(new WorkerFailure(WorkerFailureKind.Error, "Unexpected InvalidOperationException in the worker."), _server.Results.First().Result.Failure);
         Assert.Same(Answer, _server.Results.Last().Result);
         await StopAsync(loop);
     }

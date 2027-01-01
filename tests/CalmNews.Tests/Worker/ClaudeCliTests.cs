@@ -17,6 +17,8 @@ public sealed class ClaudeCliTests : IDisposable
     private static readonly TimeSpan Prompt = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ShortTimeout = TimeSpan.FromSeconds(2);
 
+    private static readonly PrivateText Private = new("jana.testova@example.com", "/Users/jana");
+
     private static readonly LlmRequest Request = new("claude-haiku-5-5", "low", 4096, "Jsi editor.", "Ahoj", Schema.Object());
 
     private readonly string _directory = Directory.CreateTempSubdirectory("calm-worker-").FullName;
@@ -29,54 +31,6 @@ public sealed class ClaudeCliTests : IDisposable
         }
 
         Directory.Delete(_directory, recursive: true);
-    }
-
-    [Fact]
-    public async Task Check_runs_the_cli_without_the_secrets_of_the_worker()
-    {
-        const string name = "CALM_WORKER_KEY";
-        Environment.SetEnvironmentVariable(name, "x");
-        try
-        {
-            var cli = Cli("""[ "$*" = --version ] && [ -z "$CALM_WORKER_KEY" ]""");
-
-            await cli.CheckAsync(TestContext.Current.CancellationToken);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable(name, null);
-        }
-    }
-
-    [Fact]
-    public async Task Missing_cli_is_a_setup_error()
-    {
-        var cli = new ClaudeCli(Path.Combine(_directory, "missing"), _directory);
-
-        var error = await Assert.ThrowsAsync<WorkerSetupException>(() => cli.CheckAsync(TestContext.Current.CancellationToken));
-
-        Assert.Equal("claude was not found on PATH", error.Message);
-    }
-
-    [Fact]
-    public async Task Broken_cli_is_a_setup_error()
-    {
-        var cli = Cli("exit 3");
-
-        var error = await Assert.ThrowsAsync<WorkerSetupException>(() => cli.CheckAsync(TestContext.Current.CancellationToken));
-
-        Assert.Equal("claude --version failed with exit code 3", error.Message);
-    }
-
-    [Fact]
-    public async Task Hanging_cli_is_a_setup_error_and_is_killed()
-    {
-        var cli = new ClaudeCli(Executable(["echo $$ > cli.pid", "exec sleep 30"]), _directory, ShortTimeout);
-
-        var error = await Assert.ThrowsAsync<WorkerSetupException>(() => cli.CheckAsync(TestContext.Current.CancellationToken));
-
-        Assert.Equal("claude --version did not finish within 2 s", error.Message);
-        Assert.Null(Running(Path.Combine(_directory, "cli.pid")));
     }
 
     [Fact]
@@ -165,7 +119,7 @@ public sealed class ClaudeCliTests : IDisposable
     [Fact]
     public async Task Failing_kill_does_not_hide_the_outcome()
     {
-        var cli = new ClaudeCli(Executable([Print(Init), "sleep 30"]), _directory, ShortTimeout, process =>
+        var cli = new ClaudeCli(Executable([Print(Init), "sleep 30"]), _directory, Private, ShortTimeout, process =>
         {
             process.Kill(entireProcessTree: true);
             throw new AggregateException("not permitted");
@@ -280,7 +234,7 @@ public sealed class ClaudeCliTests : IDisposable
     [Fact]
     public async Task Missing_executable_is_a_limit()
     {
-        var cli = new ClaudeCli(Path.Combine(_directory, "missing"), _directory);
+        var cli = new ClaudeCli(Path.Combine(_directory, "missing"), _directory, Private);
 
         var result = await cli.RunAsync(Request, TestContext.Current.CancellationToken);
 
@@ -314,14 +268,36 @@ public sealed class ClaudeCliTests : IDisposable
         Assert.Equal(WorkerFailureKind.Limit, result.Failure?.Kind);
     }
 
+    [Fact]
+    public async Task Answer_with_the_address_of_the_owner_does_not_leave_the_worker()
+    {
+        var cli = Cli(Print(Init), Echo("Píše jana.testova@example.com"));
+
+        var result = await cli.RunAsync(Request, TestContext.Current.CancellationToken);
+
+        Assert.Null(result.Response);
+        Assert.Equal(WorkerFailureKind.Error, result.Failure?.Kind);
+        Assert.DoesNotContain("jana", result.Failure?.Message);
+    }
+
+    [Fact]
+    public async Task Error_output_does_not_name_the_owner()
+    {
+        var cli = Cli("echo 'jana.testova@example.com: cannot read /Users/jana/.claude' >&2", "exit 1");
+
+        var result = await cli.RunAsync(Request, TestContext.Current.CancellationToken);
+
+        Assert.StartsWith("[private]: cannot read [private]/.claude", result.Failure?.Message);
+    }
+
     private static string Print(string line) => $"printf '%s\\n' '{line}'";
 
     private static string Echo(string expression) =>
         $$$"""printf '{"type":"result","is_error":false,"structured_output":{"a":"%s"}}\n' "{{{expression}}}" """;
 
-    private ClaudeCli Cli(params string[] script) => new(Executable(script), _directory);
+    private ClaudeCli Cli(params string[] script) => new(Executable(script), _directory, Private);
 
-    private ClaudeCli Cli(TimeSpan timeout, params string[] script) => new(Executable(script), _directory, timeout);
+    private ClaudeCli Cli(TimeSpan timeout, params string[] script) => new(Executable(script), _directory, Private, timeout);
 
     private string Executable(string[] script)
     {

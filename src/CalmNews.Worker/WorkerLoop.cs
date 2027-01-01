@@ -157,8 +157,10 @@ public sealed class WorkerLoop(IWorkerServer server, IClaudeRunner runner, int c
         }
         catch (Exception e)
         {
+            // Only the type goes out: nobody has checked the message for private text.
             log($"Unexpected {e.GetType().Name} while running a request.");
-            return UnlessStopping(new WorkerResult(Failure: new WorkerFailure(WorkerFailureKind.Error, e.Message)));
+            return UnlessStopping(new WorkerResult(
+                Failure: new WorkerFailure(WorkerFailureKind.Error, $"Unexpected {e.GetType().Name} in the worker.")));
         }
     }
 

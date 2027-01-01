@@ -6,6 +6,9 @@ namespace CalmNews.Worker;
 // Not top-level statements: the tests see the internals of this project, and a second global Program would clash with the API's.
 internal static class Program
 {
+    private const string Cli = "claude";
+    private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
     private static async Task<int> Main()
     {
         try
@@ -32,11 +35,12 @@ internal static class Program
         var directory = Directory.CreateTempSubdirectory("calm-worker-");
         try
         {
-            var cli = new ClaudeCli("claude", directory.FullName);
-            await cli.CheckAsync(stop.Token);
+            var privateText = await new ClaudeSetup(Cli, directory.FullName, Home).CheckAsync(stop.Token);
+            var cli = new ClaudeCli(Cli, directory.FullName, privateText);
             using var http = ServerClient.Connect(settings);
             Log($"Working for {settings.Server.Authority}, up to {settings.Concurrency} requests at once. Ctrl+C stops.");
-            await new WorkerLoop(new ServerClient(http), cli, settings.Concurrency, TimeProvider.System, Log).RunAsync(stop.Token);
+            await new WorkerLoop(new ServerClient(http), cli, settings.Concurrency, TimeProvider.System, text => Log(privateText.Hide(text)))
+                .RunAsync(stop.Token);
             Log("Stopped.");
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
@@ -74,7 +78,7 @@ internal static class Program
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // Must not hide why the worker ended.
-            Log($"The temporary directory could not be deleted: {e.Message}");
+            Log(new PrivateText(null, Home).Hide($"The temporary directory could not be deleted: {e.Message}"));
         }
     }
 }

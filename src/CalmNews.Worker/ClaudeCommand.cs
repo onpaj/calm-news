@@ -12,6 +12,9 @@ public static class ClaudeCommand
     private const string WebSearch = "WebSearch";
     private const string DisableAttachments = "CLAUDE_CODE_DISABLE_ATTACHMENTS";
 
+    // Otherwise the model hears about the working directory and the system, even with its own system prompt.
+    private const string DisableEnvironmentInfo = "CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO";
+
     // Variables such as ANTHROPIC_API_KEY would move the work from the subscription to a paid account.
     private static readonly IReadOnlyList<string> AllowedVariables =
         ["HOME", "PATH", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "CLAUDE_CONFIG_DIR"];
@@ -53,5 +56,6 @@ public static class ClaudeCommand
     public static IReadOnlyDictionary<string, string> Environment(IReadOnlyDictionary<string, string> current) =>
         current.Where(v => AllowedVariables.Contains(v.Key))
             .Append(KeyValuePair.Create(DisableAttachments, "1"))
+            .Append(KeyValuePair.Create(DisableEnvironmentInfo, "1"))
             .ToDictionary(v => v.Key, v => v.Value);
 }

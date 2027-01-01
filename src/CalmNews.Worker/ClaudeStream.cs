@@ -41,12 +41,13 @@ public static class ClaudeStream
 
     /// <exception cref="UnsafeCliException">The CLI is not logged in.</exception>
     /// <param name="errorOutput">Explains a failure that has no text in the result.</param>
-    public static WorkerResult Read(IReadOnlyList<JsonNode> messages, LlmRequest request, string errorOutput)
+    /// <param name="privateText">Must not be in the result. A message is cut only after it is hidden, or a part could stay.</param>
+    public static WorkerResult Read(IReadOnlyList<JsonNode> messages, LlmRequest request, string errorOutput, PrivateText privateText)
     {
         var result = OfType(messages, "result").LastOrDefault();
         if (!IsFalse(Child(result, "is_error")) || Child(result, "structured_output") is not JsonObject answer)
         {
-            return new WorkerResult(Failure: ReadFailure(messages, result, errorOutput));
+            return new WorkerResult(Failure: ReadFailure(messages, result, errorOutput, privateText));
         }
 
         if (ReadPaidUsage(messages) is { } paidUsage)
@@ -61,8 +62,13 @@ public static class ClaudeStream
             return Failed(WorkerFailureKind.Error, $"The model searched {searches} times, {request.MaxSearches} were allowed.");
         }
 
-        return new WorkerResult(
-            new LlmResponse("end_turn", answer.ToJsonString(CoreJson.Options), ReadUsage(result), ReadSearchUrls(messages)));
+        if (privateText.IsIn(answer))
+        {
+            return Failed(WorkerFailureKind.Error, "The answer contains private data of the owner.");
+        }
+
+        IReadOnlyList<string> urls = [.. ReadSearchUrls(messages).Where(url => !privateText.IsIn(url))];
+        return new WorkerResult(new LlmResponse("end_turn", answer.ToJsonString(CoreJson.Options), ReadUsage(result), urls));
     }
 
     /// <summary>For a run that was ended before its result.</summary>
@@ -78,14 +84,14 @@ public static class ClaudeStream
     internal static IEnumerable<JsonNode> OfType(IEnumerable<JsonNode> messages, string type) =>
         messages.Where(m => Text(m, "type") == type);
 
-    private static WorkerFailure ReadFailure(IReadOnlyList<JsonNode> messages, JsonNode? result, string errorOutput)
+    private static WorkerFailure ReadFailure(IReadOnlyList<JsonNode> messages, JsonNode? result, string errorOutput, PrivateText privateText)
     {
         var isUnreadable = ClaudeMessage.IsDamaged(result);
         // Unless the CLI reports an error, the text is an answer of the model, which the worker must not log.
         var reason = isUnreadable ? "The result of the CLI cannot be read."
             : result is null || IsTrue(Child(result, "is_error")) ? Text(result, "result")
             : "The CLI gave no structured answer.";
-        var message = Cut(string.IsNullOrWhiteSpace(reason) ? errorOutput : reason);
+        var message = Cut(privateText.Hide(string.IsNullOrWhiteSpace(reason) ? errorOutput : reason));
         var status = Number(result, "api_error_status");
         if (status is 401 or 403 || OfType(messages, "assistant").Any(m => Text(m, "error") == "authentication_failed"))
         {

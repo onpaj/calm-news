@@ -15,13 +15,14 @@ public class ClaudeStreamTests
     private const string PaidUsage = "The subscription is using paid extra usage.";
     private const string Search = """{"type":"assistant","message":{"content":[{"type":"tool_use","name":"WebSearch"}]}}""";
 
+    private static readonly PrivateText Private = new("jana.testova@example.com", "/Users/jana");
     private static readonly LlmRequest Triage = new("claude-haiku-5-5", "low", 4096, "s", "u", Schema.Object());
     private static readonly LlmRequest Review = Triage with { MaxSearches = 1 };
 
     [Fact]
     public void Reads_the_answer_and_counts_cached_input()
     {
-        var response = Answer(ClaudeStream.Read(Fixture("plain"), Triage, ""));
+        var response = Answer(ClaudeStream.Read(Fixture("plain"), Triage, "", Private));
 
         var answer = JsonNode.Parse(response.Text)!;
         Assert.Equal("4 %", (string?)answer["rate"]);
@@ -34,7 +35,7 @@ public class ClaudeStreamTests
     [Fact]
     public void Reads_the_urls_and_the_usage_of_a_search()
     {
-        var response = Answer(ClaudeStream.Read(Fixture("search"), Review, ""));
+        var response = Answer(ClaudeStream.Read(Fixture("search"), Review, "", Private));
 
         Assert.Equal(new LlmUsage(17575, 1172, 1), response.Usage);
         Assert.Equal(
@@ -81,7 +82,7 @@ public class ClaudeStreamTests
     [Fact]
     public void Unknown_model_is_a_limit()
     {
-        var failure = Failure(ClaudeStream.Read(Fixture("bad-model"), Triage, ""));
+        var failure = Failure(ClaudeStream.Read(Fixture("bad-model"), Triage, "", Private));
 
         Assert.Equal(WorkerFailureKind.Limit, failure.Kind);
         Assert.Null(failure.RetryAt);
@@ -91,7 +92,7 @@ public class ClaudeStreamTests
     [Fact]
     public void Missing_login_stops_the_worker()
     {
-        var error = Assert.Throws<UnsafeCliException>(() => ClaudeStream.Read(Fixture("not-logged-in"), Triage, ""));
+        var error = Assert.Throws<UnsafeCliException>(() => ClaudeStream.Read(Fixture("not-logged-in"), Triage, "", Private));
 
         Assert.Contains("/login", error.Message);
     }
@@ -202,7 +203,7 @@ public class ClaudeStreamTests
 
     [Fact]
     public void No_result_is_a_limit_explained_by_the_error_output() =>
-        Assert.Equal(new WorkerFailure(WorkerFailureKind.Limit, "no such option"), Failure(ClaudeStream.Read([], Triage, "no such option")));
+        Assert.Equal(new WorkerFailure(WorkerFailureKind.Limit, "no such option"), Failure(ClaudeStream.Read([], Triage, "no such option", Private)));
 
     [Theory]
     [InlineData("""{"type":"result","is_error":false,"structured_output":{"a":"x\ud83d"},"modelUsage":{}}""")]
@@ -250,9 +251,51 @@ public class ClaudeStreamTests
     [InlineData("[1]")]
     public void Lines_that_are_no_messages_are_ignored(string line) => Assert.Null(ClaudeMessage.Parse(line));
 
+    [Theory]
+    [InlineData("Píše jana.testova@example.com")]
+    [InlineData(@"Píše jana.testova\u0040example.com")]
+    [InlineData("Soubor je v /Users/jana/Documents")]
+    public void Answer_with_private_text_is_an_error_that_does_not_repeat_it(string text) =>
+        Assert.Equal(
+            new WorkerFailure(WorkerFailureKind.Error, "The answer contains private data of the owner."),
+            Failure(Read($$$"""{"type":"result","is_error":false,"structured_output":{"a":[{"b":"{{{text}}}"}]},"modelUsage":{}}""")));
+
+    [Fact]
+    public void Found_url_with_private_text_is_left_out()
+    {
+        const string found = """
+            {"type":"user","tool_use_result":{"results":[{"content":[
+              {"url":"https://x.cz/?q=jana.testova%40example.com"},{"url":"https://urad.cz/tz"}]}]}}
+            """;
+
+        Assert.Equal(["https://urad.cz/tz"], Answer(Read(found, Success)).SearchResultUrls);
+    }
+
+    [Fact]
+    public void Private_text_is_hidden_in_the_reason_of_a_failure() =>
+        Assert.Equal(
+            "No access for [private] in [private]/.claude",
+            Failure(Read(Failed(WorkDone).Replace("reason", "No access for Jana.Testova@example.com in /Users/jana/.claude"))).Message);
+
+    [Fact]
+    public void Private_text_is_hidden_in_the_reason_for_stopping()
+    {
+        var failed = Failed(WorkDone, 401).Replace("reason", "jana.testova@example.com has no access");
+
+        Assert.Equal("[private] has no access", Assert.Throws<UnsafeCliException>(() => Read(failed)).Message);
+    }
+
+    [Fact]
+    public void Private_text_is_hidden_before_a_long_message_is_cut()
+    {
+        var message = Failure(ClaudeStream.Read([], Triage, new string('x', 490) + " jana.testova@example.com", Private)).Message;
+
+        Assert.DoesNotContain("jana", message);
+    }
+
     [Fact]
     public void Long_messages_are_cut() =>
-        Assert.Equal(500, Failure(ClaudeStream.Read([], Triage, new string('x', 501))).Message.Length);
+        Assert.Equal(500, Failure(ClaudeStream.Read([], Triage, new string('x', 501), Private)).Message.Length);
 
     [Theory]
     [InlineData("plain")]
@@ -280,7 +323,7 @@ public class ClaudeStreamTests
         $$"""{"type":"result","is_error":true,"api_error_status":{{status?.ToString() ?? "null"}},"result":"reason","modelUsage":{{modelUsage}}}""";
 
     private static WorkerResult Read(params string[] messages) =>
-        ClaudeStream.Read([.. messages.Select(m => ClaudeMessage.Parse(m)!)], Review, "");
+        ClaudeStream.Read([.. messages.Select(m => ClaudeMessage.Parse(m)!)], Review, "", Private);
 
     private static LlmResponse Answer(WorkerResult result)
     {
