@@ -36,8 +36,10 @@ page is too short to scroll, so the position is lost. The search text and the ca
 
 ## Design
 
-One snapshot of the overview is kept in memory: events, search text, category and scroll position. It
-is used only when the reader goes back to the overview. The link above the event title goes back in
+One snapshot of the overview is kept in memory: events with their read marks, search text, category,
+"Zobrazit přečtené" and scroll position. It is used only when the reader goes back to the overview. It
+is dropped when settings are saved, when a read mark changes, and when the server refuses a mark, so
+that it never shows something untrue. The link above the event title goes back in
 history when the event was opened from the overview; otherwise it is an ordinary link to `/`.
 
 ## Testing
@@ -48,5 +50,4 @@ history when the event was opened from the overview; otherwise it is an ordinary
 
 ## Left to the builder
 
-Names, and where the snapshot lives. Features that change the list later (marking events as read)
-must keep the snapshot in step.
+Names, and where the snapshot lives. Later features that change the list must also drop the snapshot.
