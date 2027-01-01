@@ -197,6 +197,9 @@ Hard requirements for the invocation:
 - **Isolation**: no user/project settings, plugins, hooks, skills, MCP servers or session files
   (`--setting-sources ""`, `--strict-mcp-config`, `--disable-slash-commands`,
   `--no-session-persistence`); working directory is an empty temporary directory.
+- **No file mentions**: the CLI expands `@/path` in the prompt into the file's content by itself,
+  even with no tools (confirmed with a marker file). `CLAUDE_CODE_DISABLE_ATTACHMENTS=1` is always
+  set, and `@` in the user text is escaped as well, so one CLI change cannot reopen the hole.
 - **Not `--bare`**: it skips the keychain, which holds the subscription login.
 - **Subscription, not a key**: `ANTHROPIC_API_KEY` and related variables are removed from the child
   environment, and the worker checks the `init` message's `apiKeySource`; if a key is in use it

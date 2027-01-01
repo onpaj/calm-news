@@ -258,7 +258,9 @@ public sealed class ClaudeCli(string executable, string workingDirectory) : ICla
 **Arguments** (verified on 2027-01-01 with the subscription login):
 `-p --model <Model> --effort <Effort> --setting-sources "" --strict-mcp-config --disable-slash-commands --no-session-persistence --output-format stream-json --verbose --json-schema <compact schema> --system-prompt <System>`, then `--tools ""` for triage or `--tools WebSearch --allowedTools WebSearch` for review. For a review, append to the system prompt a blank line and `Use web search at most {MaxSearches} times.` The user text goes to stdin, never into the arguments. Not `--bare`: it skips the keychain login.
 
-**Environment**: an allow-list, everything else is dropped: `HOME, PATH, USER, LOGNAME, SHELL, TMPDIR, LANG, LC_ALL, CLAUDE_CONFIG_DIR`.
+**Environment**: an allow-list, everything else is dropped: `HOME, PATH, USER, LOGNAME, SHELL, TMPDIR, LANG, LC_ALL, CLAUDE_CONFIG_DIR`. In addition always set `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`.
+
+**File mentions**: the CLI expands `@/path` in the prompt into the file's content by itself, without any tool (confirmed on 2027-01-01 with a marker file, also inside JSON). Article text is untrusted, so two independent guards: the variable above, and every `@` in the user text is sent as `\u0040` (the prompts carry articles as JSON, so the meaning stays).
 
 **Stream** (one JSON object per line; skip lines that are not JSON objects):
 - `type=system, subtype=init`: `apiKeySource` must be `"none"`; `tools` must be a subset of `StructuredOutput, WebSearch`; `mcp_servers` must be empty. `plugins` is ignored: built-ins are always listed.
