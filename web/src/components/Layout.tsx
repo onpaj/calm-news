@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, NavLink } from 'react-router'
 import type { ApiError } from '../api'
+import { UpdateBar } from './UpdateBar'
 
 /** Filled in by the build, see vite.config.ts. */
 declare const __APP_VERSION__: string
@@ -11,6 +12,7 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 export function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto max-w-2xl px-5 pb-20 sm:px-8">
+      <UpdateBar />
       <header className="flex items-baseline justify-between py-6 text-sm">
         <Link to="/" className="py-2 font-serif text-lg">
           calm-news

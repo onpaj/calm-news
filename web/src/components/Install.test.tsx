@@ -272,7 +272,7 @@ test('line replaces the dialog from the next visit', async () => {
 
   await click('Přidat na plochu')
 
-  expect(screen.getByRole('status').textContent).toBe(INSTRUCTION)
+  expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe(INSTRUCTION)
 })
 
 test('line on Android opens the system dialog and goes away', async () => {

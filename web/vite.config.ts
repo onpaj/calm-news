@@ -11,9 +11,9 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
-      // A separate file, because the content security policy forbids inline scripts.
-      injectRegister: 'script-defer',
+      // A new version waits until the reader accepts it. Registered and offered in src/update.ts.
+      registerType: 'prompt',
+      injectRegister: false,
       manifest: {
         name: 'calm-news',
         short_name: 'calm-news',
