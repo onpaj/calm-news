@@ -182,6 +182,31 @@ test('button marks an event read with the label seen and removes it', async () =
   expect([url, init!.method, JSON.parse(init!.body as string)]).toEqual(['/api/events/7/read', 'PUT', { verdict: 'disputed' }])
 })
 
+test('event is gone by the time the browser compares the page for the animation', async () => {
+  // Arrange
+  open('/', markRoutes)
+  const button = await screen.findByRole('button', { name: 'Přečteno' })
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const titlesAfterChange: number[] = []
+  const startViewTransition = (change: () => void) => {
+    change()
+    titlesAfterChange.push(screen.queryAllByRole('link', { name: event.title }).length)
+    return { ready: Promise.resolve() }
+  }
+  Object.assign(document, { startViewTransition })
+
+  // Act: a bare click, because fireEvent would make React draw even without flushSync
+  try {
+    button.click()
+  } finally {
+    Reflect.deleteProperty(document, 'startViewTransition')
+  }
+
+  // Assert
+  expect(titlesAfterChange).toEqual([0])
+  expect(await screen.findByText('Všechno přečteno. Hezký den.')).toBeTruthy()
+})
+
 test('section disappears with its last unread event', async () => {
   const events = [{ ...event, id: 1, title: 'Hokej', category: 'sport' }, event]
   open('/', { 'GET /api/events': [200, events], 'PUT /api/events/1/read': [204, null] })
