@@ -18,3 +18,16 @@ export const fireInstallEvent = (prompt: () => Promise<unknown> = () => Promise.
   })
   return event
 }
+
+/** jsdom has no modal dialogs; this is the part of them the app relies on. */
+export const stubDialog = (): void => {
+  Object.assign(HTMLDialogElement.prototype, {
+    showModal(this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    },
+    close(this: HTMLDialogElement) {
+      this.removeAttribute('open')
+      this.dispatchEvent(new Event('close'))
+    },
+  })
+}
