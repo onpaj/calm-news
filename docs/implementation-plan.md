@@ -183,7 +183,7 @@ Two technical matters the implementation takes into account:
 - **RSS output** `/feed.xml?profile=…` with the same content as the digest, for feed readers.
 - **MCP server** (phase 5): the tools `search_events`, `get_event`, `top_events` over the same database.
 
-Wherever the thresholds apply, significance × category weight is also multiplied by the topic factor, 1 + 0.05 × the average of the reader's levels (−6 to +6) of the event's keywords of kind `topic`, `person` and `org` that they have a level for. An event of significance 6.5 or more ignores a factor below 1, and lists put these events first and order each group by significance × factor.
+Wherever the thresholds apply, significance × category weight is also multiplied by the topic factor, 1 + 0.05 × the event's topic level. That level is the reader's highest level above 0 plus their lowest level below 0 among the event's keywords of kind `topic`, `person` and `org`; levels go from −6 to +6 and a missing one counts as 0. An event of significance 6.5 or more ignores a factor below 1, and lists put these events first and order each group by significance × factor.
 
 ### 5.8 Retention
 

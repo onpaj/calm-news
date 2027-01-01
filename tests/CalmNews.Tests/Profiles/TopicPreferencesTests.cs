@@ -5,14 +5,45 @@ namespace CalmNews.Tests.Profiles;
 public class TopicPreferencesTests
 {
     [Fact]
-    public void Level_is_the_average_of_the_keywords_the_reader_has_a_preference_for()
+    public void Level_is_the_highest_wish_for_more_plus_the_lowest_wish_for_less()
     {
-        var levels = new Dictionary<string, int> { ["hokej"] = -2, ["sparta praha"] = -4 };
+        var levels = new Dictionary<string, int> { ["hokej"] = -2, ["sparta praha"] = -4, ["nhl"] = 1, ["olympiáda"] = 3 };
 
-        Assert.Equal(-3, TopicPreferences.Level(["hokej", "sparta praha", "přestup"], levels));
+        Assert.Equal(-1, TopicPreferences.Level(["hokej", "sparta praha", "nhl", "olympiáda", "přestup"], levels));
+        Assert.Equal(3, TopicPreferences.Level(["nhl", "olympiáda"], levels));
+        Assert.Equal(-4, TopicPreferences.Level(["hokej", "sparta praha", "přestup"], levels));
         Assert.Equal(0, TopicPreferences.Level(["rozpočet"], levels));
         Assert.Equal(0, TopicPreferences.Level([], levels));
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void An_action_never_moves_the_level_of_an_event_against_the_reader(int step)
+    {
+        const int Combinations = 20_000;
+        string[] keywords = ["a", "b", "c", "d", "e", "f", "g", "h"];
+        var random = new Random(1);   // a fixed seed, so that every run checks the same combinations
+
+        for (var i = 0; i < Combinations; i++)
+        {
+            string[] carried = keywords[..random.Next(1, keywords.Length + 1)];
+            var before = carried.Where(_ => random.Next(2) == 0)
+                .ToDictionary(k => k, _ => random.Next(-TopicPreferences.MaxLevel, TopicPreferences.MaxLevel + 1));
+            string[] moved = carried[..random.Next(1, Math.Min(carried.Length, TopicPreferences.MaxTopicsPerEvent) + 1)];
+
+            var change = TopicPreferences.Level(carried, Move(before, moved, step)) - TopicPreferences.Level(carried, before);
+
+            Assert.True(change * step >= 0, $"{string.Join(", ", before)}; moved {string.Join(", ", moved)} by {step}: level changed by {change}");
+        }
+    }
+
+    /// <summary>The levels after an action, as they are stored: within the limits and without those that returned to 0.</summary>
+    private static Dictionary<string, int> Move(Dictionary<string, int> levels, string[] moved, int step) =>
+        levels.Keys.Union(moved)
+            .Select(k => (Keyword: k, Level: levels.GetValueOrDefault(k) + (moved.Contains(k) ? step : 0)))
+            .Where(x => x.Level != 0)
+            .ToDictionary(x => x.Keyword, x => Math.Clamp(x.Level, -TopicPreferences.MaxLevel, TopicPreferences.MaxLevel));
 
     [Theory]
     [InlineData(-6, 5, 0.7)]

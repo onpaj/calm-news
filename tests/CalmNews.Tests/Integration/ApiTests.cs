@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using CalmNews.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using static CalmNews.Tests.Integration.ApiCalls;
 
 namespace CalmNews.Tests.Integration;
 
@@ -15,19 +16,7 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
 
     public ValueTask DisposeAsync() => _app.DisposeAsync();
 
-    private async Task<(HttpClient Client, string Key)> ReaderAsync()
-    {
-        await _app.ChangeAsync(db =>
-        {
-            if (!db.Invites.Any()) db.Invites.Add(new Invite { Token = "pozvanka", CreatedAt = _app.World.Now });
-        });
-        var client = _app.CreateClient();
-        var response = await client.PostAsync("/api/invites/pozvanka/accept", null, Ct);
-        response.EnsureSuccessStatusCode();
-        return (client, (string)(await response.Content.ReadFromJsonAsync<JsonNode>(Ct))!["accessKey"]!);
-    }
-
-    private static Task<JsonNode?> GetAsync(HttpClient client, string url) => client.GetFromJsonAsync<JsonNode>(url, Ct);
+    private Task<(HttpClient Client, string Key)> ReaderAsync() => ApiCalls.ReaderAsync(_app);
 
     private static object Profile(double min = 5, string? email = null, int hour = 7, Dictionary<string, double>? categories = null, string[]? order = null) => new
     {
@@ -51,29 +40,8 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
 
     private static long[] Ids(JsonNode? list) => [.. list!.AsArray().Select(e => (long)e!["id"]!)];
 
-    private static Task<HttpResponseMessage> PreferAsync(HttpClient client, long id, string direction) =>
-        client.PostAsJsonAsync($"/api/events/{id}/preference", new { direction }, Ct);
-
-    /// <summary>Sends the action and returns the topics of the answer.</summary>
-    private static async Task<(string Keyword, int Level)[]> MovedAsync(HttpClient client, long id, string direction)
-    {
-        var response = await PreferAsync(client, id, direction);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return Topics(await response.Content.ReadFromJsonAsync<JsonNode>(Ct));
-    }
-
-    private static (string Keyword, int Level)[] Topics(JsonNode? answer) =>
-        [.. answer!.AsArray().Select(t => ((string)t!["keyword"]!, (int)t["level"]!))];
-
     private static async Task<(string Keyword, int Level)[]> LearnedAsync(HttpClient client) =>
         Topics(await GetAsync(client, "/api/profile/topics"));
-
-    private static async Task<long> EventAsync(HttpClient client, string title) => (long)(await GetAsync(client, "/api/events"))!.AsArray()
-        .Single(e => (string?)e!["title"] == $"Věcně: {title}")!["id"]!;
-
-    /// <summary>Titles of the listed events as they were published, in the order of the list.</summary>
-    private static async Task<string[]> TitlesAsync(HttpClient client, string url = "/api/events") =>
-        [.. (await GetAsync(client, url))!.AsArray().Select(e => ((string)e!["title"]!).Replace("Věcně: ", ""))];
 
     private Task<List<TopicPreference>> StoredAsync() => _app.QueryAsync(db => db.TopicPreferences.AsNoTracking().ToListAsync(Ct));
 
@@ -498,101 +466,6 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
 
         (await first.DeleteAsync("/api/profile", Ct)).EnsureSuccessStatusCode();
         Assert.Empty(await StoredAsync());
-    }
-
-    [Fact]
-    public async Task Less_of_a_topic_hides_its_minor_events_and_keeps_the_important_ones()
-    {
-        _app.World.Publish("ct24", "Přestup", 0, 5.5, category: "sport", keywords: [("hokej", "topic")]);
-        _app.World.Publish("novinky", "Zlato", 1.5, 8, category: "sport", keywords: [("hokej", "topic")]);
-        _app.World.Publish("irozhlas", "Rozpočet", 3, 5.5);
-        await _app.Pipeline.CollectAsync(Ct);
-        var (client, _) = await ReaderAsync();
-        var transfer = await EventAsync(client, "Přestup");
-
-        for (var i = 0; i < 2; i++) await MovedAsync(client, transfer, "less");   // 5.5 × 0.90 = 4.95
-
-        Assert.Equal(["Rozpočet", "Zlato"], (await TitlesAsync(client)).Order());
-        Assert.Empty(await TitlesAsync(client, $"/api/events?q={Uri.EscapeDataString("Přestup")}"));
-    }
-
-    [Fact]
-    public async Task More_of_a_topic_brings_in_events_under_the_bar()
-    {
-        _app.World.Publish("ct24", "Derby", 0, 6, category: "sport", keywords: [("hokej", "topic")]);
-        _app.World.Publish("novinky", "Přípravný zápas", 1.5, 4.5, category: "sport", keywords: [("hokej", "topic")]);
-        await _app.Pipeline.CollectAsync(Ct);
-        var (client, _) = await ReaderAsync();
-        Assert.Equal(["Derby"], await TitlesAsync(client));
-        var derby = await EventAsync(client, "Derby");
-
-        for (var i = 0; i < 3; i++) await MovedAsync(client, derby, "more");   // 4.5 × 1.15 = 5.175
-
-        Assert.Equal(["Derby", "Přípravný zápas"], await TitlesAsync(client));
-    }
-
-    [Fact]
-    public async Task A_preferred_topic_comes_first_within_its_category()
-    {
-        _app.World.Publish("ct24", "Fotbal", 0, 6, category: "sport", keywords: [("fotbal", "topic")]);
-        _app.World.Publish("novinky", "Hokej", 1.5, 5.8, category: "sport", keywords: [("hokej", "topic")]);
-        await _app.Pipeline.CollectAsync(Ct);
-        var (client, _) = await ReaderAsync();
-        Assert.Equal(["Fotbal", "Hokej"], await TitlesAsync(client));
-        var hockey = await EventAsync(client, "Hokej");
-
-        for (var i = 0; i < 2; i++) await MovedAsync(client, hockey, "more");   // 5.8 × 1.10 = 6.38
-
-        Assert.Equal(["Hokej", "Fotbal"], await TitlesAsync(client));
-        Assert.Equal(["Hokej", "Fotbal"], await TitlesAsync(client, "/api/events?category=sport"));
-        Assert.Equal(["Hokej"], await TitlesAsync(client, "/api/events?category=sport&limit=1"));
-    }
-
-    [Fact]
-    public async Task The_latest_of_equally_ranked_events_comes_first()
-    {
-        _app.World.Publish("ct24", "Starší", 0, 6, at: _app.World.Now.AddHours(-3));
-        _app.World.Publish("novinky", "Novější", 1.5, 6, at: _app.World.Now.AddHours(-1));
-        await _app.Pipeline.CollectAsync(Ct);
-        var (client, _) = await ReaderAsync();
-
-        Assert.Equal(["Novější", "Starší"], await TitlesAsync(client));
-    }
-
-    [Fact]
-    public async Task Lifted_minor_events_do_not_push_an_important_one_out_of_its_section()
-    {
-        _app.World.Publish("ct24", "Zlato", 0, 6.6, category: "sport", keywords: [("hokej", "topic")]);
-        string[] minor = ["Liga", "Pohár", "Reprezentace"];
-        foreach (var (i, title) in minor.Index())
-        {
-            _app.World.Publish("novinky", title, 1.5 * (i + 1), 6.4, category: "sport", keywords: [("fotbal", "topic")]);
-        }
-        await _app.Pipeline.CollectAsync(Ct);
-        var (client, key) = await ReaderAsync();
-        await _app.ChangeAsync(db => db.TopicPreferences.Add(
-            new TopicPreference { ProfileId = Guid.Parse(key), Keyword = "fotbal", Level = 6, UpdatedAt = _app.World.Now }));
-
-        var titles = await TitlesAsync(client);
-
-        Assert.Equal(3, titles.Length);
-        Assert.Equal("Zlato", titles[0]);
-        Assert.All(titles[1..], title => Assert.Contains(title, minor));
-    }
-
-    [Fact]
-    public async Task Every_listed_event_names_the_topics_an_action_would_move()
-    {
-        _app.World.Publish("ct24", "Doprava", 0, 6, keywords: [("Praha", "place"), ("doprava", "topic"), ("dopravní podnik", "org")]);
-        _app.World.Publish("novinky", "Brno", 1.5, 5.5, keywords: [("Brno", "place")]);
-        await _app.Pipeline.CollectAsync(Ct);
-        var (client, _) = await ReaderAsync();
-
-        var events = (await GetAsync(client, "/api/events"))!.AsArray();
-
-        Assert.Equal(2, events.Count);
-        Assert.Equal(["doprava", "dopravní podnik"], events[0]!["topics"]!.AsArray().Select(t => (string)t!));
-        Assert.Empty(events[1]!["topics"]!.AsArray());
     }
 
     [Theory]

@@ -25,9 +25,15 @@ public static class TopicPreferences
             .Select(k => k.Keyword),
     ];
 
-    /// <summary>Average level of the keywords the reader has a preference for; 0 when there is none.</summary>
-    public static double Level(IEnumerable<string> keywords, IReadOnlyDictionary<string, int> levels) =>
-        keywords.Where(levels.ContainsKey).Select(k => (double)levels[k]).DefaultIfEmpty().Average();
+    /// <summary>
+    /// The highest level above 0 plus the lowest below 0, over the keywords the reader has a level for; 0 when there is none.
+    /// Unlike an average, it never moves against an action, which also adds the event's new keywords at a level of ±1.
+    /// </summary>
+    public static double Level(IEnumerable<string> keywords, IReadOnlyDictionary<string, int> levels)
+    {
+        int[] known = [.. keywords.Where(levels.ContainsKey).Select(k => levels[k])];
+        return known.Append(0).Max() + known.Append(0).Min();
+    }
 
     /// <summary>1 + StepWeight × level; a factor below 1 counts as 1 from Thresholds.ImportantFrom up.</summary>
     public static double Factor(double level, double significance)
