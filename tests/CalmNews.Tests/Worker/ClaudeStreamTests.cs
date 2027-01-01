@@ -10,6 +10,8 @@ public class ClaudeStreamTests
     private const string WorkDone = """{"claude-haiku-5-5":{"inputTokens":10,"outputTokens":5}}""";
     private const string Rejected = """{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1799092800}}""";
     private const string Success = """{"type":"result","is_error":false,"structured_output":{"a":1},"modelUsage":{}}""";
+    private const string Unstructured = $$"""{"type":"result","is_error":false,"result":"the answer","modelUsage":{{WorkDone}}}""";
+    private const string NoAnswer = "The CLI gave no structured answer.";
     private const string Search = """{"type":"assistant","message":{"content":[{"type":"tool_use","name":"WebSearch"}]}}""";
 
     private static readonly LlmRequest Triage = new("claude-haiku-5-5", "low", 4096, "s", "u", Schema.Object());
@@ -149,9 +151,13 @@ public class ClaudeStreamTests
 
     [Fact]
     public void Success_without_structured_output_is_an_error() =>
+        Assert.Equal(new WorkerFailure(WorkerFailureKind.Error, NoAnswer), Failure(Read(Unstructured)));
+
+    [Fact]
+    public void Limit_does_not_quote_the_answer() =>
         Assert.Equal(
-            WorkerFailureKind.Error,
-            Failure(Read($$"""{"type":"result","is_error":false,"result":"text","modelUsage":{{WorkDone}}}""")).Kind);
+            new WorkerFailure(WorkerFailureKind.Limit, NoAnswer, DateTimeOffset.FromUnixTimeSeconds(1799092800)),
+            Failure(Read(Rejected, Unstructured)));
 
     [Fact]
     public void Searching_far_over_the_limit_is_an_error()
@@ -178,8 +184,8 @@ public class ClaudeStreamTests
     [InlineData(WorkDone, WorkerFailureKind.Error)]
     public void Readable_result_without_is_error_is_an_ordinary_failure(string modelUsage, WorkerFailureKind kind) =>
         Assert.Equal(
-            new WorkerFailure(kind, "reason"),
-            Failure(Read($$"""{"type":"result","result":"reason","structured_output":{"a":1},"modelUsage":{{modelUsage}}}""")));
+            new WorkerFailure(kind, NoAnswer),
+            Failure(Read($$"""{"type":"result","result":"the answer","structured_output":{"a":1},"modelUsage":{{modelUsage}}}""")));
 
     [Fact]
     public void Unreadable_url_is_skipped_and_the_others_stay()

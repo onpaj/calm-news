@@ -33,7 +33,7 @@ internal sealed class FakeServer(TimeProvider time) : IWorkerServer
 
     /// <summary>Called when the jobs are already on their way to the worker.</summary>
     public Action OnHandOut { get; set; } = () => { };
-    public Action OnHeartbeat { get; set; } = () => { };
+    public Func<CancellationToken, Task> OnHeartbeat { get; set; } = _ => Task.CompletedTask;
 
     /// <summary>Called after the result was recorded.</summary>
     public Func<WorkerResult, bool> OnResult { get; set; } = _ => true;
@@ -59,8 +59,7 @@ internal sealed class FakeServer(TimeProvider time) : IWorkerServer
     public Task HeartbeatAsync(CancellationToken ct)
     {
         Heartbeats.Enqueue(time.GetUtcNow());
-        OnHeartbeat();
-        return Task.CompletedTask;
+        return OnHeartbeat(ct);
     }
 
     public Task<bool> SendResultAsync(Guid id, WorkerResult result, CancellationToken ct)

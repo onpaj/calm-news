@@ -77,6 +77,23 @@ public class ServerClientTests
         await Assert.ThrowsAsync<HttpRequestException>(() => Client(new StubHttp((HttpStatusCode.OK, body))).ClaimAsync(1, Ct));
 
     [Fact]
+    public async Task Claim_answered_in_an_unknown_encoding_is_an_http_error()
+    {
+        var page = new ByteArrayContent("[]"u8.ToArray());
+        page.Headers.TryAddWithoutValidation("Content-Type", "text/html; charset=no-such-charset");
+        var client = new ServerClient(ServerClient.Connect(Settings, new PageHttp(page)));
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.ClaimAsync(1, Ct));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.Accepted)]
+    public async Task Result_answered_by_something_else_is_an_http_error(HttpStatusCode status) =>
+        await Assert.ThrowsAsync<HttpRequestException>(
+            () => Client(new StubHttp((status, "<html>Log in</html>"))).SendResultAsync(Job.Id, Result, Ct));
+
+    [Fact]
     public void Redirect_cannot_take_the_key_elsewhere()
     {
         using var handler = ServerClient.Handler();
@@ -85,6 +102,12 @@ public class ServerClientTests
     }
 
     private static ServerClient Client(StubHttp http) => new(ServerClient.Connect(Settings, http));
+
+    private sealed class PageHttp(HttpContent page) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = page });
+    }
 
     private static Func<Task>[] Calls(HttpStatusCode status) =>
     [

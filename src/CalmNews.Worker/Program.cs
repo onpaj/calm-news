@@ -15,7 +15,7 @@ internal static class Program
         }
         catch (Exception e) when (e is WorkerSetupException or UnsafeCliException)
         {
-            await Console.Error.WriteLineAsync(WorkerLog.Clean(e.Message));
+            WorkerLog.Write(Console.Error, e.Message);
             return 1;
         }
     }
@@ -26,6 +26,7 @@ internal static class Program
         using var stop = new CancellationTokenSource();
         using var interrupt = StopOn(PosixSignal.SIGINT, stop);
         using var termination = StopOn(PosixSignal.SIGTERM, stop);
+        using var hangUp = StopOn(PosixSignal.SIGHUP, stop);
 
         // Empty, so that the CLI finds no files or settings of a project.
         var directory = Directory.CreateTempSubdirectory("calm-worker-");
@@ -51,15 +52,18 @@ internal static class Program
     private static Dictionary<string, string> Variables() =>
         Environment.GetEnvironmentVariables().Cast<DictionaryEntry>().ToDictionary(v => (string)v.Key, v => (string?)v.Value ?? "");
 
-    /// <summary>The first signal stops the worker in order, another one ends the process at once.</summary>
+    /// <summary>
+    /// The first signal stops the worker in order, another one ends the process at once. Not so for SIGHUP:
+    /// a closed terminal may send it twice, once by itself and once through the shell.
+    /// </summary>
     private static PosixSignalRegistration StopOn(PosixSignal signal, CancellationTokenSource stop) =>
         PosixSignalRegistration.Create(signal, context =>
         {
-            context.Cancel = !stop.IsCancellationRequested;
+            context.Cancel = signal == PosixSignal.SIGHUP || !stop.IsCancellationRequested;
             stop.Cancel();
         });
 
-    private static void Log(string text) => Console.WriteLine(WorkerLog.Line(DateTimeOffset.Now, text));
+    private static void Log(string text) => WorkerLog.Write(Console.Out, WorkerLog.Line(DateTimeOffset.Now, text));
 
     private static void Delete(DirectoryInfo directory)
     {

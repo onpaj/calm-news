@@ -51,9 +51,9 @@ public sealed class ServerClient(HttpClient http) : IWorkerServer
             return await response.Content.ReadFromJsonAsync<List<WorkerJob>>(CoreJson.Options, ct)
                 ?? throw new JsonException("The answer is null.");
         }
-        catch (JsonException e)
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
-            // For example the login page of a hotel network. The message of the exception could quote the answer.
+            // For example the login page of a hotel network, maybe in an unknown encoding. The message of the exception could quote the answer.
             throw new HttpRequestException("The server sent something else than jobs.", e);
         }
     }
@@ -74,7 +74,10 @@ public sealed class ServerClient(HttpClient http) : IWorkerServer
         }
 
         response.EnsureSuccessStatusCode();
-        return true;
+        // Any other success comes from something between the worker and the server.
+        return response.StatusCode == HttpStatusCode.NoContent
+            ? true
+            : throw new HttpRequestException("The server did not confirm the result.", null, response.StatusCode);
     }
 
     private async Task<HttpResponseMessage> PostAsync(string path, HttpContent? content, CancellationToken ct)

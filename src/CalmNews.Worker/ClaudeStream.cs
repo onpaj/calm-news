@@ -71,7 +71,10 @@ public static class ClaudeStream
     private static WorkerFailure ReadFailure(IReadOnlyList<JsonNode> messages, JsonNode? result, string errorOutput)
     {
         var isUnreadable = ClaudeMessage.IsDamaged(result);
-        var reason = isUnreadable ? "The result of the CLI cannot be read." : Text(result, "result");
+        // Unless the CLI reports an error, the text is an answer of the model, which the worker must not log.
+        var reason = isUnreadable ? "The result of the CLI cannot be read."
+            : result is null || IsTrue(Child(result, "is_error")) ? Text(result, "result")
+            : "The CLI gave no structured answer.";
         var message = Cut(string.IsNullOrWhiteSpace(reason) ? errorOutput : reason);
         var status = Number(result, "api_error_status");
         if (status is 401 or 403 || OfType(messages, "assistant").Any(m => Text(m, "error") == "authentication_failed"))
@@ -137,6 +140,8 @@ public static class ClaudeStream
         Child(node, name) is JsonValue value && value.TryGetValue(out long number) ? number : null;
 
     private static long Count(JsonNode? node, string name) => Number(node, name) ?? 0;
+
+    private static bool IsTrue(JsonNode? node) => node is JsonValue value && value.TryGetValue(out bool flag) && flag;
 
     private static bool IsFalse(JsonNode? node) => node is JsonValue value && value.TryGetValue(out bool flag) && !flag;
 }

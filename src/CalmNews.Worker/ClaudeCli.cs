@@ -18,6 +18,8 @@ public sealed class ClaudeCli(string executable, string workingDirectory) : ICla
     // The answer must reach the server before the server gives up on it.
     private static readonly TimeSpan DeliveryReserve = TimeSpan.FromSeconds(5);
 
+    private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(15);
+
     private static readonly TimeSpan MaxWaitForExit = TimeSpan.FromSeconds(2);
 
     private const int MaxOutputLength = 50_000_000;
@@ -48,15 +50,22 @@ public sealed class ClaudeCli(string executable, string workingDirectory) : ICla
             throw new WorkerSetupException("claude was not found on PATH");
         }
 
+        var timeout = _timeout ?? CheckTimeout;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(timeout);
         try
         {
-            await process.WaitForExitAsync(ct);
+            await process.WaitForExitAsync(deadline.Token);
             // Ctrl+C reaches the process as well.
             ct.ThrowIfCancellationRequested();
             if (process.ExitCode != 0)
             {
                 throw new WorkerSetupException($"claude --version failed with exit code {process.ExitCode}");
             }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new WorkerSetupException($"claude --version did not finish within {timeout.TotalSeconds} s");
         }
         finally
         {
@@ -202,7 +211,7 @@ public sealed class ClaudeCli(string executable, string workingDirectory) : ICla
         catch (Exception e) when (e is AggregateException or Win32Exception or InvalidOperationException or TimeoutException)
         {
             // The outcome of the request is known already and matters more, but the owner should look at the process.
-            await Console.Error.WriteLineAsync($"The CLI process could not be stopped: {e.Message}");
+            WorkerLog.Write(Console.Error, $"The CLI process could not be stopped: {e.Message}");
         }
         finally
         {

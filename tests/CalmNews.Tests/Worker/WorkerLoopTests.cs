@@ -69,13 +69,25 @@ public sealed class WorkerLoopTests : IDisposable
     [Fact]
     public async Task Failed_heartbeat_is_repeated_soon()
     {
-        _server.OnHeartbeat = () =>
-        {
-            if (_server.Heartbeats.Count == 1) throw new HttpRequestException("down");
-        };
+        _server.OnHeartbeat = _ =>
+            _server.Heartbeats.Count == 1 ? throw new HttpRequestException("down") : Task.CompletedTask;
         var loop = Start(new FakeRunner(Answered));
 
         await PassAsync(HeartbeatPeriod);
+        await PassAsync(TimeSpan.FromSeconds(1));
+        await Until(() => _server.Heartbeats.Count == 2);
+
+        await StopAsync(loop);
+    }
+
+    [Fact]
+    public async Task Heartbeat_without_an_answer_is_given_up_after_ten_seconds()
+    {
+        _server.OnHeartbeat = ct => _server.Heartbeats.Count == 1 ? Task.Delay(Timeout.Infinite, ct) : Task.CompletedTask;
+        var loop = Start(new FakeRunner(Answered));
+
+        await PassAsync(HeartbeatPeriod);
+        await PassAsync(TimeSpan.FromSeconds(10));
         await PassAsync(TimeSpan.FromSeconds(1));
         await Until(() => _server.Heartbeats.Count == 2);
 
@@ -219,7 +231,7 @@ public sealed class WorkerLoopTests : IDisposable
     [Fact]
     public async Task Refused_key_ends_the_loop_and_the_running_calls()
     {
-        _server.OnHeartbeat = () => throw new WorkerSetupException("refused");
+        _server.OnHeartbeat = _ => throw new WorkerSetupException("refused");
         _server.Add(Triage);
         var runner = new FakeRunner(NeverEnding);
         var loop = Start(runner);

@@ -24,12 +24,20 @@ public record WorkerSettings(Uri Server, string Key, int Concurrency)
             ? value
             : throw new WorkerSetupException($"{name} is not set.");
 
-    // Plain http would show the key to anyone on the way.
-    private static Uri ReadServer(string value) =>
-        Uri.TryCreate(value, UriKind.Absolute, out var url)
-        && (url.Scheme == Uri.UriSchemeHttps || (url.Scheme == Uri.UriSchemeHttp && url.IsLoopback))
+    // The messages leave the value out, because it may contain a password.
+    private static Uri ReadServer(string value)
+    {
+        // Plain http would show the key to anyone on the way.
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var url)
+            || !(url.Scheme == Uri.UriSchemeHttps || (url.Scheme == Uri.UriSchemeHttp && url.IsLoopback)))
+        {
+            throw new WorkerSetupException($"{UrlVariable} must be an https address, or http on this machine.");
+        }
+
+        return url is { PathAndQuery: "/", Fragment: "", UserInfo: "" }
             ? url
-            : throw new WorkerSetupException($"{UrlVariable} must be an https address, or http on this machine.");
+            : throw new WorkerSetupException($"{UrlVariable} must be only a scheme, a host and a port, such as https://example.com.");
+    }
 
     // The message of the HTTP client about such a key would contain it.
     private static string ReadKey(string value) =>

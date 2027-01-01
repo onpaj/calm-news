@@ -8,6 +8,10 @@ namespace CalmNews.Worker;
 public sealed class WorkerLoop(IWorkerServer server, IClaudeRunner runner, int concurrency, TimeProvider time, Action<string> log)
 {
     private static readonly TimeSpan HeartbeatPeriod = TimeSpan.FromSeconds(30);
+
+    // A connection that died while the computer slept must not outlast the 90 s after which the server forgets the worker.
+    private static readonly TimeSpan HeartbeatTimeout = TimeSpan.FromSeconds(10);
+
     private static readonly TimeSpan FirstRetryDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan MaxDeliveryTime = TimeSpan.FromMinutes(2);
@@ -88,7 +92,9 @@ public sealed class WorkerLoop(IWorkerServer server, IClaudeRunner runner, int c
             await Task.Delay(HeartbeatPeriod, time, _stop.Token);
             await RetryAsync("Heartbeat", async ct =>
             {
-                await server.HeartbeatAsync(ct);
+                using var limit = new CancellationTokenSource(HeartbeatTimeout, time);
+                using var end = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, ct);
+                await server.HeartbeatAsync(end.Token);
                 return true;
             }, _stop.Token);
         }
@@ -195,7 +201,7 @@ public sealed class WorkerLoop(IWorkerServer server, IClaudeRunner runner, int c
             }
             catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
             {
-                // Without a cancelled token it was a timeout of the HTTP client.
+                // Without a cancelled token it was a timeout of this one call.
                 ct.ThrowIfCancellationRequested();
                 log($"{action} failed, next try in {delay.TotalSeconds} s: {e.Message}");
             }

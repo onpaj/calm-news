@@ -17,6 +17,7 @@ public class WorkerSettingsTests
     [Theory]
     [InlineData("http://localhost:5080")]
     [InlineData("http://127.0.0.1:5080")]
+    [InlineData("http://[::1]:5080/")]
     public void Plain_http_is_enough_on_this_machine(string url) =>
         Assert.Equal(new Uri(url), WorkerSettings.From(With(Url, url)).Server);
 
@@ -37,6 +38,12 @@ public class WorkerSettingsTests
     [InlineData(Url, "calm.test")]
     [InlineData(Url, "http://calm.test")]
     [InlineData(Url, "file:///tmp")]
+    [InlineData(Url, "http://localhost.evil.com")]
+    [InlineData(Url, "http://127.0.0.1.evil.com")]
+    [InlineData(Url, "http://localhost@evil.com")]
+    [InlineData(Url, "https://calm.test/news")]
+    [InlineData(Url, "https://calm.test/?a=1")]
+    [InlineData(Url, "https://calm.test/#a")]
     [InlineData(Key, "")]
     [InlineData(Concurrency, "0")]
     [InlineData(Concurrency, "17")]
@@ -49,6 +56,10 @@ public class WorkerSettingsTests
     [InlineData("topsecretž")]
     public void Key_that_no_header_can_carry_is_refused_without_showing_it(string key) =>
         Assert.DoesNotContain("secret", AssertRefused(Key, With(Key, key)));
+
+    [Fact]
+    public void Address_with_a_login_is_refused_without_showing_it() =>
+        Assert.DoesNotContain("secret", AssertRefused(Url, With(Url, "https://owner:secret@calm.test")));
 
     private static Dictionary<string, string> With(string name, string value) => new(Valid) { [name] = value };
 
