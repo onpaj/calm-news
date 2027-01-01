@@ -13,6 +13,11 @@ public record ParsedFeed(IReadOnlyList<Article> Articles, int Skipped);
 /// <summary>Reads RSS 2.0 and Atom. Elements are matched by local name, so namespace variations do not matter.</summary>
 public static partial class FeedParser
 {
+    // Some feeds carry whole articles. Models have a limit, each character is paid for, and the index has a limit for links.
+    private const int MaxTitleLength = 500;
+    private const int MaxPerexLength = 2_000;
+    private const int MaxUrlLength = 2_000;
+
     private static readonly XmlReaderSettings Settings = new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
 
     public static ParsedFeed Parse(string xml, string source) => Parse(new StringReader(xml), source);
@@ -34,14 +39,21 @@ public static partial class FeedParser
         var title = PlainText(Value(item, "title"));
         var url = UrlCanonicalizer.Canonicalize(Link(item));
         var published = Date(Value(item, "pubDate", "published", "date", "updated"));
-        if (title.Length == 0 || url is null || published is null) return null;
+        if (title.Length == 0 || url is null || url.Length > MaxUrlLength || published is null) return null;
 
         string[] categories = [.. item.Elements()
             .Where(e => e.Name.LocalName == "category")
             .Select(e => PlainText((string?)e.Attribute("term") ?? e.Value))
             .Where(category => category.Length > 0)
             .Distinct()];
-        return new Article(url, source, title, PlainText(Value(item, "description", "summary")), published.Value, categories);
+        return new Article(url, source, Cut(title, MaxTitleLength), Cut(PlainText(Value(item, "description", "summary")), MaxPerexLength), published.Value, categories);
+    }
+
+    private static string Cut(string text, int length)
+    {
+        if (text.Length <= length) return text;
+        // Half of a surrogate pair is not valid text and the database would refuse it.
+        return text[..(char.IsHighSurrogate(text[length - 1]) ? length - 1 : length)];
     }
 
     private static string Value(XElement item, params string[] names) =>

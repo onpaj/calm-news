@@ -30,7 +30,9 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
 
     private static object Profile(double min = 5, string? email = null, int hour = 7, Dictionary<string, double>? categories = null) => new
     {
-        name = "Já", digestEmail = email, digestHour = hour,
+        name = "Já",
+        digestEmail = email,
+        digestHour = hour,
         thresholds = new { minSignificance = min, maxSensationalism = 7, maxNegativity = 10, categories = categories ?? [] },
     };
 
@@ -127,6 +129,30 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
         (await admin.DeleteAsync($"/api/admin/invites/{token}", Ct)).EnsureSuccessStatusCode();
 
         Assert.Equal(HttpStatusCode.NotFound, (await _app.CreateClient().PostAsync($"/api/invites/{token}/accept", null, Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Invitation_admits_only_a_few_people()
+    {
+        await ReaderAsync();
+        for (var i = 0; i < 4; i++) await ReaderAsync();
+
+        var sixth = await _app.CreateClient().PostAsync("/api/invites/pozvanka/accept", null, Ct);
+
+        Assert.Equal(HttpStatusCode.NotFound, sixth.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("cross-site", HttpStatusCode.Forbidden)]
+    [InlineData("same-site", HttpStatusCode.Forbidden)]
+    [InlineData("same-origin", HttpStatusCode.OK)]
+    public async Task Another_site_cannot_switch_the_reader_to_a_different_profile(string site, HttpStatusCode expected)
+    {
+        var (_, key) = await ReaderAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/profile/open/{key}");
+        request.Headers.Add("Sec-Fetch-Site", site);
+
+        Assert.Equal(expected, (await _app.CreateClient().SendAsync(request, Ct)).StatusCode);
     }
 
     [Fact]

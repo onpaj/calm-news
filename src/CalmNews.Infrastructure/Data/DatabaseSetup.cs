@@ -15,7 +15,10 @@ public static class DatabaseSetup
         var known = await db.Sources.Select(s => s.FeedUrl).ToListAsync(ct);
         db.Sources.AddRange(wanted.Where(s => !known.Contains(s.FeedUrl)).Select(s => new Source
         {
-            Name = s.Name, FeedUrl = s.FeedUrl, Language = s.Language, Weight = s.Weight,
+            Name = s.Name,
+            FeedUrl = s.FeedUrl,
+            Language = s.Language,
+            Weight = s.Weight,
         }));
         await db.SaveChangesAsync(ct);
     }

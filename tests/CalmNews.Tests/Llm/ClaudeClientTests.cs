@@ -91,6 +91,19 @@ public class ClaudeClientTests
     }
 
     [Fact]
+    public async Task Refused_request_is_free_but_one_with_earlier_spending_is_not()
+    {
+        var refused = await Assert.ThrowsAsync<LlmException>(() => Client(new StubHttp((HttpStatusCode.Unauthorized, "x")))
+            .CompleteAsync(Request, TestContext.Current.CancellationToken));
+        var later = await Assert.ThrowsAsync<LlmException>(() => Client(new StubHttp(
+            (HttpStatusCode.OK, Reply("pause_turn", "[]", searches: 2)), (HttpStatusCode.Unauthorized, "x")))
+            .CompleteAsync(Request, TestContext.Current.CancellationToken));
+
+        Assert.True(refused.IsFree);
+        Assert.False(later.IsFree);
+    }
+
+    [Fact]
     public async Task Http_error_carries_status_and_api_message()
     {
         var http = new StubHttp((HttpStatusCode.BadRequest, """{"error":{"type":"invalid_request_error","message":"bad schema"}}"""));

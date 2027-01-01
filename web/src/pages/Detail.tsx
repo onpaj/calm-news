@@ -1,0 +1,110 @@
+import type { ReactNode } from 'react'
+import { Link, useParams } from 'react-router'
+import { api, ApiError, type EventDetail } from '../api'
+import { Loading, Problem } from '../components/Layout'
+import { Moon, VerdictLabel } from '../components/Moon'
+import { CATEGORIES, CLAIMS, hostOf, isWebLink, shortTime, sourceCount, VERDICTS } from '../labels'
+import { useLoad } from '../useLoad'
+
+const NOT_FOUND = 404
+const NOTABLE_HYPE = 5
+
+export function Detail() {
+  const { id = '' } = useParams()
+  const { data, error } = useLoad(id, () => api.event(id))
+  if (error?.status === NOT_FOUND) return <Problem error={new ApiError(NOT_FOUND, 'Tahle událost už v přehledu není. Starší události se po 30 dnech mažou.')} />
+  if (error) return <Problem error={error} />
+  return data ? <Event event={data} /> : <Loading />
+}
+
+function Event({ event }: { event: EventDetail }) {
+  const { review } = event
+  return (
+    <article className="rise mt-6">
+      <p className="text-sm text-slate">
+        <Link to="/" className="underline underline-offset-4">
+          Přehled
+        </Link>{' '}
+        / {CATEGORIES[event.category] ?? 'Ostatní'}
+      </p>
+      <h1 className="mt-4 font-serif text-3xl leading-tight text-balance sm:text-4xl">{event.title}</h1>
+      <div className="mt-5 flex items-start gap-3">
+        <Moon verdict={event.verdict} size={28} />
+        <p className="text-sm">
+          <VerdictLabel verdict={event.verdict} /> · {sourceCount(event.sourceCount)}
+          <br />
+          <span className="text-slate">{VERDICTS[event.verdict ?? 'none'].hint}</span>
+        </p>
+      </div>
+      <p className="mt-6 font-serif text-lg leading-relaxed">{event.summary}</p>
+      {review && (
+        <>
+          {review.hypeScore >= NOTABLE_HYPE && <p className="mt-4 border-l-2 border-rust pl-4">Média tuhle zprávu podávají dramatičtěji, než odpovídá jejímu dopadu.</p>}
+          <Section title="Co je doložené a co ne">
+            <ul className="divide-y divide-line">
+              {review.claims.map((claim) => (
+                <li key={claim.text} className="grid gap-1 py-3 sm:grid-cols-[7rem_1fr] sm:gap-4">
+                  <span className={`text-sm ${claim.status === 'disputed' ? 'font-semibold text-rust' : 'text-slate'}`}>{CLAIMS[claim.status]}</span>
+                  <span>
+                    {claim.text} <Links urls={claim.sources} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+          {review.context && <Section title="Souvislosti">{review.context}</Section>}
+          {review.unknowns && <Section title="Co se zatím neví">{review.unknowns}</Section>}
+          {review.primarySourceUrl && (
+            <Section title="Primární zdroj">
+              <Links urls={[review.primarySourceUrl]} />
+            </Section>
+          )}
+        </>
+      )}
+      <Section title="Kdo o tom píše">
+        <ul className="divide-y divide-line">
+          {event.articles.map((article) => (
+            <li key={article.url} className="py-3">
+              <ExternalLink url={article.url}>{article.title}</ExternalLink>
+              <span className="block text-sm text-slate">
+                {article.source}, {shortTime(article.publishedAt)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      {review && <p className="mt-10 text-sm text-slate">Shrnutí a ověření napsal jazykový model {shortTime(review.createdAt)}. Může se mýlit, proto jsou u tvrzení odkazy.</p>}
+    </article>
+  )
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mt-10 leading-relaxed">
+      <h2 className="mb-2 font-serif text-xl">{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+function ExternalLink({ url, children }: { url: string; children: ReactNode }) {
+  if (!isWebLink(url)) return <>{children}</>
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className="text-deep underline decoration-line underline-offset-4 hover:decoration-deep">
+      {children}
+    </a>
+  )
+}
+
+function Links({ urls }: { urls: string[] }) {
+  return (
+    <span className="text-sm">
+      {urls.map((url, index) => (
+        <span key={url}>
+          {index > 0 && ', '}
+          <ExternalLink url={url}>{hostOf(url)}</ExternalLink>
+        </span>
+      ))}
+    </span>
+  )
+}

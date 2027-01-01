@@ -121,6 +121,7 @@ public class Invite
     public string Note { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? RevokedAt { get; set; }
+    public int Uses { get; set; }
 }
 
 public class Digest

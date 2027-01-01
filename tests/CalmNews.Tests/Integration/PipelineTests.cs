@@ -92,6 +92,63 @@ public sealed class PipelineTests(Postgres postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Single_new_article_survives_an_outage_of_the_model()
+    {
+        World.Publish("ct24", "Povodně", 0);
+        World.IsLlmDown = true;
+        for (var i = 0; i < 5; i++) await _app.Pipeline.CollectAsync(Ct);
+        World.IsLlmDown = false;
+        await _app.Pipeline.CollectAsync(Ct);
+
+        Assert.NotNull(Assert.Single(await ClustersAsync()).Significance);
+    }
+
+    [Fact]
+    public async Task Article_refused_while_others_pass_gets_another_chance_later()
+    {
+        World.Publish("ct24", "Povodně", 0);
+        World.Publish("novinky", "Volby", 1.5);
+        World.FailsFor = "Volby";
+        await _app.Pipeline.CollectAsync(Ct);
+        World.FailsFor = null;
+        await _app.Pipeline.CollectAsync(Ct);
+
+        Assert.All(await ClustersAsync(), c => Assert.NotNull(c.Significance));
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task Review_outage_costs_nothing_unless_it_may_have_been_billed(bool isFree, bool isReviewedLater)
+    {
+        World.Publish("ct24", "Povodně", 0, 8);
+        await _app.Pipeline.CollectAsync(Ct);
+        World.IsLlmDown = true;
+        World.IsFailureFree = isFree;
+        for (var i = 0; i < 4; i++) await _app.Pipeline.ReviewAsync(Ct);
+        World.IsLlmDown = false;
+        await _app.Pipeline.ReviewAsync(Ct);
+
+        Assert.Equal(isReviewedLater ? 1 : 0, World.Reviews.Count);
+    }
+
+    [Fact]
+    public async Task Event_from_a_digest_that_never_went_out_is_in_the_next_one()
+    {
+        World.Publish("ct24", "Povodně", 0, 8, at: World.Now.AddHours(1).AddMinutes(30));
+        World.Now = World.Now.AddHours(2);
+        await _app.Pipeline.CollectAsync(Ct);
+        await AddProfileAsync();
+        World.IsEmailDown = true;
+        await _app.Pipeline.DigestAsync(Ct);
+        World.IsEmailDown = false;
+        World.Now = World.Now.AddHours(23).AddMinutes(20);
+        await _app.Pipeline.DigestAsync(Ct);
+
+        Assert.Contains("Povodně", Assert.Single(World.Emails).Content.Text);
+    }
+
+    [Fact]
     public async Task Event_split_in_two_is_merged_and_digest_remembers_it()
     {
         World.Publish("ct24", "Povodně", 0, 8);

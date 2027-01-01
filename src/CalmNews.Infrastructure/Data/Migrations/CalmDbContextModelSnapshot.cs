@@ -375,6 +375,10 @@ namespace CalmNews.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at");
 
+                    b.Property<int>("Uses")
+                        .HasColumnType("integer")
+                        .HasColumnName("uses");
+
                     b.HasKey("Token")
                         .HasName("pk_invites");
 

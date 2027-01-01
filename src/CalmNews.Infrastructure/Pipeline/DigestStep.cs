@@ -26,6 +26,7 @@ public class DigestStep(
             {
                 // One bad address must not keep the digest from the others; the next run tries again.
                 logger.LogError(PipelineEvents.StepFailed, e, "Digest for profile created {Created} failed", profile.CreatedAt);
+                db.ChangeTracker.Clear();
             }
         }
     }
@@ -45,12 +46,16 @@ public class DigestStep(
     private async Task<Digest> CreateAsync(Profile profile, DateOnly today, CancellationToken ct)
     {
         var now = time.GetUtcNow();
-        var seen = (await db.Digests.Where(d => d.ProfileId == profile.Id).Select(d => d.ClusterIds).ToListAsync(ct))
+        // Events of a digest that should have been e-mailed but never was have not been seen.
+        var hasEmail = !string.IsNullOrEmpty(profile.DigestEmail);
+        var seen = (await db.Digests.Where(d => d.ProfileId == profile.Id && (!hasEmail || d.SentAt != null)).Select(d => d.ClusterIds).ToListAsync(ct))
             .SelectMany(ids => ids).ToHashSet();
         var found = await events.FindAsync(new EventFilter(now - Period, now, profile.Thresholds), int.MaxValue, ct);
         var digest = new Digest
         {
-            ProfileId = profile.Id, Date = today, CreatedAt = now,
+            ProfileId = profile.Id,
+            Date = today,
+            CreatedAt = now,
             ClusterIds = [.. found.Select(c => c.Id).Where(id => !seen.Contains(id)).Take(EventQuery.MaxDigestEvents)],
         };
         db.Digests.Add(digest);

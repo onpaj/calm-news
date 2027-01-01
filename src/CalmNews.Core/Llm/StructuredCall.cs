@@ -22,7 +22,7 @@ public static class StructuredCall
             }
             catch (LlmException e)
             {
-                return new LlmOutcome<T>(null, e.Message, usage + e.Usage, IsApiFailure: true);
+                return new LlmOutcome<T>(null, e.Message, usage + e.Usage, IsApiFailure: true, IsFree: e.IsFree && usage == LlmUsage.Zero);
             }
 
             usage += response.Usage;

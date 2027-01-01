@@ -24,7 +24,8 @@ public sealed class Postgres : IAsyncLifetime
 
     public string NewDatabase() => new Npgsql.NpgsqlConnectionStringBuilder(_container.GetConnectionString())
     {
-        Database = "t" + Guid.NewGuid().ToString("N"), MaxPoolSize = 5,
+        Database = "t" + Guid.NewGuid().ToString("N"),
+        MaxPoolSize = 5,
     }.ConnectionString;
 
     public async ValueTask InitializeAsync() => await _container.StartAsync();
@@ -86,6 +87,8 @@ public sealed class World : TimeProvider, ILlmClient, IEmailSender, IFullTextCli
     public HttpMessageHandler Http { get; }
     public DateTimeOffset Now { get; set; } = new(2027, 1, 4, 5, 0, 0, TimeSpan.Zero);
     public bool IsLlmDown { get; set; }
+    public bool IsFailureFree { get; set; } = true;
+    public string? FailsFor { get; set; }
     public bool IsEmailDown { get; set; }
     public bool JoinsCandidates { get; set; }
     public string Verdict { get; set; } = "confirmed";
@@ -110,7 +113,7 @@ public sealed class World : TimeProvider, ILlmClient, IEmailSender, IFullTextCli
 
     public Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken ct)
     {
-        if (IsLlmDown) throw new LlmException("down", LlmUsage.Zero, null);
+        if (IsLlmDown || FailsFor is { } title && request.User.Contains(title, StringComparison.Ordinal)) throw new LlmException("down", LlmUsage.Zero, null, IsFailureFree);
         var isReview = request.MaxSearches > 0;
         lock (_lock) (isReview ? Reviews : Triages).Add(request);
         return Task.FromResult(new LlmResponse("end_turn", isReview ? ReviewReply() : TriageReply(request), new LlmUsage(100, 10, isReview ? 2 : 0), ["https://urad.test/tz"]));

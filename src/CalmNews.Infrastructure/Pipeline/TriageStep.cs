@@ -13,7 +13,9 @@ public class TriageStep(
     IOptions<PipelineOptions> options, ILogger<TriageStep> logger)
 {
     private const int BatchSize = 8;
-    private const int MaxAttempts = 3;
+
+    // Counted only when other articles pass, so an outage uses none of them up.
+    private const int MaxAttempts = 10;
     private readonly PipelineOptions _options = options.Value;
 
     /// <returns>How many articles were finished, successfully or not.</returns>
@@ -21,6 +23,7 @@ public class TriageStep(
     {
         var triager = new Triager(llm, _options.Triage);
         var finished = 0;
+        var refused = new HashSet<long>();
         while (true)
         {
             var left = _options.MaxTriagesPerDay - await usage.CallsTodayAsync(Stages.Triage, ct);
@@ -30,7 +33,7 @@ public class TriageStep(
                 return finished;
             }
 
-            var batch = await db.Articles.Include(a => a.Source).Where(a => a.Status == ArticleStatus.Clustered)
+            var batch = await db.Articles.Include(a => a.Source).Where(a => a.Status == ArticleStatus.Clustered && !refused.Contains(a.Id))
                 .OrderBy(a => a.PublishedAt).ThenBy(a => a.Id).Take(Math.Min(BatchSize, left)).ToListAsync(ct);
             if (batch.Count == 0) return finished;
 
@@ -38,20 +41,24 @@ public class TriageStep(
             var outcomes = await Task.WhenAll(batch.Select(a => triager.TriageAsync(ToArticle(a), candidates[a.Id], ct)));
 
             // The API is down, which says nothing about these articles: they wait for the next run.
-            if (batch.Count > 1 && outcomes.All(o => o.IsApiFailure))
+            if (outcomes.All(o => o.IsApiFailure))
             {
                 logger.LogError(PipelineEvents.StepFailed, "Triage API is failing: {Error}", outcomes[0].Error);
+                foreach (var paid in outcomes.Where(o => !o.IsFree)) await usage.AddAsync(Stages.Triage, _options.TriageModel, paid.Usage, ct);
                 return finished;
             }
 
             // Saved one by one: the calls are paid for, so none of them may be lost to a problem with another.
             foreach (var (article, outcome) in batch.Zip(outcomes))
             {
-                await usage.AddAsync(Stages.Triage, _options.TriageModel, outcome.Usage, ct);
-                if (await ApplyAsync(article, outcome, ct)) finished++;
-            }
+                if (!outcome.IsFree) await usage.AddAsync(Stages.Triage, _options.TriageModel, outcome.Usage, ct);
 
-            if (outcomes.All(o => o.IsApiFailure)) return finished;
+                // Together or not at all: a half-saved article would belong to no event and nothing would pick it up again.
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                if (await ApplyAsync(article, outcome, ct)) finished++;
+                else refused.Add(article.Id);
+                await transaction.CommitAsync(ct);
+            }
         }
     }
 
@@ -65,7 +72,9 @@ public class TriageStep(
         var events = await db.Clusters.Where(c => ids.Contains(c.Id) && c.Articles.Any())
             .Select(c => new
             {
-                c.Id, c.LastArticleAt, c.NeutralTitle,
+                c.Id,
+                c.LastArticleAt,
+                c.NeutralTitle,
                 OriginalTitle = c.Articles.OrderBy(a => a.Id).First().Title,
             })
             .ToDictionaryAsync(c => c.Id, c => new ClusterCandidate(
@@ -94,8 +103,11 @@ public class TriageStep(
 
         db.ArticleScores.Add(new ArticleScore
         {
-            ArticleId = article.Id, Value = score, Model = _options.TriageModel,
-            PromptVersion = TriagePrompt.Version, ScoredAt = time.GetUtcNow(),
+            ArticleId = article.Id,
+            Value = score,
+            Model = _options.TriageModel,
+            PromptVersion = TriagePrompt.Version,
+            ScoredAt = time.GetUtcNow(),
         });
         db.ArticleKeywords.AddRange(score.Keywords
             .Where(k => !string.IsNullOrWhiteSpace(k.Text))

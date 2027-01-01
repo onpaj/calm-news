@@ -13,7 +13,7 @@ using Pgvector;
 namespace CalmNews.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(CalmDbContext))]
-    [Migration("20270101122101_Initial")]
+    [Migration("20270101123756_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -377,6 +377,10 @@ namespace CalmNews.Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at");
+
+                    b.Property<int>("Uses")
+                        .HasColumnType("integer")
+                        .HasColumnName("uses");
 
                     b.HasKey("Token")
                         .HasName("pk_invites");

@@ -30,15 +30,15 @@ public class ReviewStep(
             var spent = await usage.CallsTodayAsync(Stages.Review, ct);
             if (spent >= _options.MaxReviewsPerDay) return;
 
-            var isApiFailure = !await ReviewAsync(reviewer, id, ct);
-            if (spent + 1 == (int)Math.Ceiling(_options.MaxReviewsPerDay * WarnShare))
+            var outcome = await ReviewAsync(reviewer, id, ct);
+            if (!outcome.IsFree && spent + 1 == (int)Math.Ceiling(_options.MaxReviewsPerDay * WarnShare))
             {
                 logger.LogWarning(PipelineEvents.BudgetNearlySpent, "Used {Spent} of {Limit} reviews today", spent + 1, _options.MaxReviewsPerDay);
             }
 
             // One failure may be the event's own; two in a row mean the API is down.
-            if (isApiFailure && hasApiFailed) return;
-            hasApiFailed = isApiFailure;
+            if (outcome.IsApiFailure && hasApiFailed) return;
+            hasApiFailed = outcome.IsApiFailure;
         }
     }
 
@@ -54,8 +54,7 @@ public class ReviewStep(
             c.Significance!.Value, c.SourceCount, c.ReviewCount, c.Verdict, c.SourceCountAtReview, c.ReviewedAt), now)).Select(c => c.Id)];
     }
 
-    /// <returns>False if the API could not be used.</returns>
-    private async Task<bool> ReviewAsync(Reviewer reviewer, long clusterId, CancellationToken ct)
+    private async Task<LlmOutcome<EventReview>> ReviewAsync(Reviewer reviewer, long clusterId, CancellationToken ct)
     {
         var cluster = await db.Clusters.SingleAsync(c => c.Id == clusterId, ct);
         var entities = await db.Articles.AsNoTracking().Include(a => a.Source).Where(a => a.ClusterId == clusterId)
@@ -63,6 +62,13 @@ public class ReviewStep(
         Article[] articles = [.. entities.Select(TriageStep.ToArticle)];
 
         var outcome = await reviewer.ReviewAsync(articles, await texts.FetchForEventAsync(articles, ct), ct);
+        if (outcome.IsFree)
+        {
+            // Says nothing about the event and costs nothing, so the next run simply tries again.
+            logger.LogError(PipelineEvents.StepFailed, "Review API is failing: {Error}", outcome.Error);
+            return outcome;
+        }
+
         await usage.AddAsync(Stages.Review, _options.ReviewModel, outcome.Usage, ct);
         if (outcome.Value is { } review) Apply(cluster, review, outcome.Usage);
         else
@@ -72,7 +78,7 @@ public class ReviewStep(
         }
 
         await db.SaveChangesAsync(ct);
-        return !outcome.IsApiFailure;
+        return outcome;
     }
 
     private void Apply(Cluster cluster, EventReview review, LlmUsage spent)
@@ -80,8 +86,14 @@ public class ReviewStep(
         var now = time.GetUtcNow();
         db.ClusterReviews.Add(new ClusterReview
         {
-            ClusterId = cluster.Id, Value = review, Model = _options.ReviewModel, PromptVersion = ReviewPrompt.Version,
-            CreatedAt = now, InputTokens = spent.InputTokens, OutputTokens = spent.OutputTokens, SearchCount = spent.Searches,
+            ClusterId = cluster.Id,
+            Value = review,
+            Model = _options.ReviewModel,
+            PromptVersion = ReviewPrompt.Version,
+            CreatedAt = now,
+            InputTokens = spent.InputTokens,
+            OutputTokens = spent.OutputTokens,
+            SearchCount = spent.Searches,
         });
         (cluster.NeutralTitle, cluster.Summary, cluster.Verdict) = (review.NeutralTitle, review.Summary, review.Verdict);
         (cluster.ReviewedAt, cluster.SourceCountAtReview, cluster.ReviewFailures) = (now, cluster.SourceCount, 0);

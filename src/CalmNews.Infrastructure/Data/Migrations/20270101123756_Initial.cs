@@ -52,7 +52,8 @@ namespace CalmNews.Infrastructure.Data.Migrations
                     token = table.Column<string>(type: "text", nullable: false),
                     note = table.Column<string>(type: "text", nullable: false),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    revoked_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                    revoked_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    uses = table.Column<int>(type: "integer", nullable: false)
                 },
                 constraints: table =>
                 {

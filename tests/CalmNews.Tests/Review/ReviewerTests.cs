@@ -13,7 +13,8 @@ public class ReviewerTests
         ["summary"] = "Shrnutí.",
         ["claims"] = new JsonArray(new JsonObject
         {
-            ["text"] = "Tvrzení", ["status"] = "reported",
+            ["text"] = "Tvrzení",
+            ["status"] = "reported",
             ["sources"] = new JsonArray(sources.Select(s => (JsonNode)s).ToArray()),
         }),
         ["primary_source_url"] = primary,

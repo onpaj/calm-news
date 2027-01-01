@@ -247,6 +247,18 @@ Navržené výchozí nastavení: triáž na Haiku 5.5, revize na Opus 5.6. Fáze
 
 Pojistky proti překvapení na faktuře: denní strop revizí, `max_uses` u vyhledávání (výchozí 5 na revizi), záznam spotřeby v `llm_usage` a alert.
 
+### Naměřeno 1. 1. 2027
+
+Triáž 369 článků a 15 revizí každým modelem nad stejnými událostmi:
+
+| Krok | Model | Tokeny (vstup / výstup) | Cena za kus | Za měsíc |
+|---|---|---|---|---|
+| Triáž | Haiku 5.5 | 2 970 / 470 | 0,0005 USD | ~20 USD při 1 200 článcích denně |
+| Revize | Opus 5.6 | 58 760 / 3 306, 3,9 hledání | 0,34 USD | ~255 USD při 25 denně, **~102 USD při 10 denně** |
+| Revize | Sonnet 5.6 | 78 470 / 3 955, 3,7 hledání | 0,23 USD | ~175 USD při 25 denně, ~70 USD při 10 denně |
+
+Revize jsou zhruba dvakrát dražší než odhad, hlavně kvůli textům z vyhledávání. Proto je výchozí strop **10 revizí denně** místo 25: drží náklady u původního odhadu a odpovídá nejvýš deseti událostem v denním přehledu. Model zůstává Opus 5.6. Která varianta je přesnější, ukáže až ruční označení zlaté sady.
+
 Možnosti, jak náklady dál snížit, pokud to bude potřeba: Batch API pro triáž (poloviční cena, zpoždění do hodiny), více článků v jednom volání triáže, vyšší práh revize.
 
 ## 10. Vyhodnocování kvality

@@ -71,8 +71,12 @@ public class ReviewDto
     public static ReviewDto From(ClusterReview review) => new()
     {
         Claims = [.. review.Value.Claims.Select(c => new ClaimDto { Text = c.Text, Status = c.Status, Sources = [.. c.Sources] })],
-        Context = review.Value.Context, Unknowns = review.Value.Unknowns, PrimarySourceUrl = review.Value.PrimarySourceUrl,
-        HypeScore = review.Value.HypeScore, Confidence = review.Value.Confidence, Sources = [.. review.Value.Sources],
+        Context = review.Value.Context,
+        Unknowns = review.Value.Unknowns,
+        PrimarySourceUrl = review.Value.PrimarySourceUrl,
+        HypeScore = review.Value.HypeScore,
+        Confidence = review.Value.Confidence,
+        Sources = [.. review.Value.Sources],
         CreatedAt = review.CreatedAt,
     };
 }

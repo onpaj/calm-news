@@ -7,8 +7,10 @@ using CalmNews.Api.Endpoints;
 using CalmNews.Infrastructure;
 using CalmNews.Infrastructure.Data;
 using Microsoft.AspNetCore.HttpOverrides;
+using OpenTelemetry.Instrumentation.AspNetCore;
 
 const int RequestsPerMinute = 120;
+string[] KeyPaths = ["/api/profile/open", "/api/invites", "/api/admin/invites", "/pozvanka", "/feed.xml"];
 
 var builder = WebApplication.CreateBuilder(args);
 var connection = builder.Configuration.GetConnectionString("Default") ?? throw new InvalidOperationException("Missing ConnectionStrings:Default.");
@@ -23,7 +25,13 @@ builder.Services.AddHealthChecks().AddAsyncCheck("database", async ct =>
     await database.OpenAsync(ct);
     return Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy();
 });
-if (!string.IsNullOrEmpty(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"])) builder.Services.AddOpenTelemetry().UseAzureMonitor();
+if (!string.IsNullOrEmpty(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
+{
+    builder.Services.AddOpenTelemetry().UseAzureMonitor();
+    // These addresses contain keys, which do not belong in logs.
+    builder.Services.Configure<AspNetCoreTraceInstrumentationOptions>(tracing =>
+        tracing.Filter = http => !KeyPaths.Any(path => http.Request.Path.StartsWithSegments(path)));
+}
 
 // Access keys travel in URLs and headers, so guessing them has to be slow.
 builder.Services.AddRateLimiter(limiter =>
@@ -67,7 +75,16 @@ app.Use((http, next) =>
 app.UseStaticFiles();
 app.UseRateLimiter();
 
-app.MapHealthChecks("/health").DisableRateLimiting();
+app.Use((http, next) =>
+{
+    if (!Access.IsFromAnotherSite(http.Request)) return next(http);
+    http.Response.StatusCode = StatusCodes.Status403Forbidden;
+    return Task.CompletedTask;
+});
+
+app.MapHealthChecks("/health");
+// Lets the deployment tell the new version from the old one that is still answering.
+app.MapGet("/version", (IConfiguration config) => config["AppVersion"] ?? "local");
 app.MapEvents();
 app.MapProfiles();
 app.MapAdmin();

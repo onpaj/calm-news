@@ -1,4 +1,5 @@
 using System.Net;
+using CalmNews.Infrastructure.Feeds;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
 using Polly;
@@ -28,6 +29,7 @@ public static class HttpClients
         {
             AutomaticDecompression = DecompressionMethods.All,
             MaxConnectionsPerServer = 1,
+            ConnectCallback = PublicNetwork.ConnectAsync,
             PooledConnectionLifetime = ConnectionLifetime,
         })
         { Timeout = WebTimeout, MaxResponseContentBufferSize = MaxDownloadBytes };

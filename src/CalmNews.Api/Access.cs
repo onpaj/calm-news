@@ -15,8 +15,18 @@ public static class Access
 
     public static void SignIn(HttpContext http, Guid profileId) => http.Response.Cookies.Append(CookieName, profileId.ToString(), new CookieOptions
     {
-        HttpOnly = true, Secure = http.Request.IsHttps, SameSite = SameSiteMode.Lax, MaxAge = CookieLifetime, IsEssential = true,
+        HttpOnly = true,
+        Secure = http.Request.IsHttps,
+        SameSite = SameSiteMode.Lax,
+        MaxAge = CookieLifetime,
+        IsEssential = true,
     });
+
+    /// <summary>A form on another site could otherwise sign the reader in to somebody else's profile. Browsers always send this
+    /// header and a page cannot change it; other clients do not send it.</summary>
+    public static bool IsFromAnotherSite(HttpRequest request) =>
+        !HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method)
+        && request.Headers["Sec-Fetch-Site"].ToString() is "cross-site" or "same-site";
 
     public static Profile CurrentProfile(this HttpContext http) =>
         (Profile)(http.Items[ItemKey] ?? throw new InvalidOperationException("Endpoint does not require a profile."));

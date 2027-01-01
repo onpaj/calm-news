@@ -23,8 +23,10 @@ public record LlmUsage(long InputTokens, long OutputTokens, long Searches)
 }
 
 /// <summary>A call that did not go through. Usage holds what its earlier parts already cost.</summary>
-public class LlmException(string message, LlmUsage usage, Exception? inner) : Exception(message, inner)
+/// <param name="isFree">The API certainly did no work. A timed-out request is not free: it may have been finished and billed.</param>
+public class LlmException(string message, LlmUsage usage, Exception? inner, bool isFree = false) : Exception(message, inner)
 {
+    public bool IsFree { get; } = isFree;
     public LlmUsage Usage { get; } = usage;
 }
 
@@ -32,4 +34,5 @@ public record ModelSettings(string Model, string Effort);
 
 /// <summary>Either a value or the reason there is none; usage is counted in both cases.</summary>
 /// <param name="IsApiFailure">The API could not be used at all, as opposed to returning an unusable answer.</param>
-public record LlmOutcome<T>(T? Value, string? Error, LlmUsage Usage, bool IsApiFailure = false) where T : class;
+/// <param name="IsFree">Nothing was billed, so the call does not count towards daily limits.</param>
+public record LlmOutcome<T>(T? Value, string? Error, LlmUsage Usage, bool IsApiFailure = false, bool IsFree = false) where T : class;

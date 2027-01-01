@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using CalmNews.Infrastructure.Data;
 using CalmNews.Infrastructure.Pipeline;
+using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -14,8 +15,17 @@ public static class AdminEndpoints
     {
         var admin = app.MapGroup("/api/admin").AddEndpointFilter(Access.RequireAdmin);
         admin.MapGet("/status", StatusAsync);
+        admin.MapPost("/jobs/{name}", RunJob);
         admin.MapPost("/invites", CreateInviteAsync);
         admin.MapDelete("/invites/{token}", RevokeInviteAsync);
+    }
+
+    /// <summary>Starts a scheduled job now, for example after a deployment.</summary>
+    private static IResult RunJob(string name, IServiceProvider services)
+    {
+        if (!Jobs.Names.Contains(name) || services.GetService<IRecurringJobManager>() is not { } jobs) return Results.NotFound();
+        jobs.Trigger(name);
+        return Results.Accepted();
     }
 
     private static async Task<IResult> StatusAsync(CalmDbContext db, TimeProvider time, IOptions<PipelineOptions> options, CancellationToken ct)

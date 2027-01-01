@@ -1,0 +1,56 @@
+import type { ReactNode } from 'react'
+import { Link, NavLink } from 'react-router'
+import type { ApiError } from '../api'
+
+const navClass = ({ isActive }: { isActive: boolean }) =>
+  `py-2 underline-offset-4 hover:underline ${isActive ? 'font-semibold text-ink' : 'text-slate'}`
+
+export function Layout({ children }: { children: ReactNode }) {
+  return (
+    <div className="mx-auto max-w-2xl px-5 pb-20 sm:px-8">
+      <header className="flex items-baseline justify-between py-6 text-sm">
+        <Link to="/" className="py-2 font-serif text-lg">
+          calm-news
+        </Link>
+        <nav className="flex gap-6">
+          <NavLink to="/" end className={navClass}>
+            Přehled
+          </NavLink>
+          <NavLink to="/nastaveni" className={navClass}>
+            Nastavení
+          </NavLink>
+        </nav>
+      </header>
+      <main>{children}</main>
+    </div>
+  )
+}
+
+export function Loading() {
+  return (
+    <p role="status" className="py-16 text-slate">
+      Načítám…
+    </p>
+  )
+}
+
+const UNAUTHORIZED = 401
+
+export function Problem({ error }: { error: ApiError }) {
+  if (error.status === UNAUTHORIZED) {
+    return (
+      <section className="py-16">
+        <h1 className="font-serif text-3xl">Přehled je jen na pozvánku</h1>
+        <p className="mt-4 max-w-prose text-slate">
+          Otevři odkaz z pozvánky. Pokud už přehled používáš jinde, najdeš tam v Nastavení odkaz pro další zařízení.
+        </p>
+      </section>
+    )
+  }
+
+  return (
+    <p role="alert" className="py-16 text-rust">
+      {error.message}
+    </p>
+  )
+}

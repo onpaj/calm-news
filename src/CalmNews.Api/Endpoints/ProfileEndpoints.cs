@@ -10,6 +10,9 @@ public static class ProfileEndpoints
     private const int MaxEmailLength = 254;
     private const int LastHour = 23;
 
+    // Enough for one person and a few devices, not for a link that got out.
+    private const int MaxInviteUses = 5;
+
     public static void MapProfiles(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/profile", (HttpContext http) => ToDto(http.CurrentProfile())).AddEndpointFilter(Access.RequireProfile);
@@ -23,7 +26,9 @@ public static class ProfileEndpoints
     {
         // Opening the invitation again must not replace a profile the reader has already set up.
         if (await Access.FindProfileAsync(http)) return Results.Ok(ToDto(http.CurrentProfile()));
-        if (!await db.Invites.AnyAsync(i => i.Token == token && i.RevokedAt == null, ct)) return Results.NotFound();
+        var used = await db.Invites.Where(i => i.Token == token && i.RevokedAt == null && i.Uses < MaxInviteUses)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.Uses, i => i.Uses + 1), ct);
+        if (used == 0) return Results.NotFound();
 
         var profile = new Profile { Id = Guid.NewGuid(), CreatedAt = time.GetUtcNow() };
         db.Profiles.Add(profile);
@@ -63,7 +68,10 @@ public static class ProfileEndpoints
 
     private static ProfileDto ToDto(Profile profile) => new()
     {
-        Name = profile.Name, Thresholds = profile.Thresholds, DigestEmail = profile.DigestEmail,
-        DigestHour = profile.DigestHour, AccessKey = profile.Id,
+        Name = profile.Name,
+        Thresholds = profile.Thresholds,
+        DigestEmail = profile.DigestEmail,
+        DigestHour = profile.DigestHour,
+        AccessKey = profile.Id,
     };
 }

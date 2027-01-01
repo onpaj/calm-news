@@ -50,9 +50,14 @@ public class ClaudeClient(HttpClient http, string apiKey) : ILlmClient
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or ExecutionRejectedException)
         {
-            throw new LlmException(e.Message, spent, e);
+            throw new LlmException(e.Message, spent, e, spent == LlmUsage.Zero && IsRefused(e));
         }
     }
+
+    /// <summary>The API answered with an error or could not be reached. Anything else may have been worked on.</summary>
+    private static bool IsRefused(Exception e) => e is HttpRequestException http
+        && (http.StatusCode is not null and not System.Net.HttpStatusCode.OK
+            || http.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError);
 
     private static JsonObject Body(LlmRequest request)
     {
@@ -72,7 +77,9 @@ public class ClaudeClient(HttpClient http, string apiKey) : ILlmClient
         {
             body["tools"] = new JsonArray(new JsonObject
             {
-                ["type"] = WebSearchTool, ["name"] = "web_search", ["max_uses"] = request.MaxSearches,
+                ["type"] = WebSearchTool,
+                ["name"] = "web_search",
+                ["max_uses"] = request.MaxSearches,
             });
         }
 

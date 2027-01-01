@@ -116,8 +116,12 @@ public class Commands(Workspace workspace, TextWriter output)
             .OrderBy(pair => StableHash.Of(pair.A.Url + pair.B.Url), StringComparer.Ordinal)
             .Select(pair => new PairRow
             {
-                TitleA = pair.A.Title, PerexA = pair.A.Perex, UrlA = pair.A.Url,
-                TitleB = pair.B.Title, PerexB = pair.B.Perex, UrlB = pair.B.Url,
+                TitleA = pair.A.Title,
+                PerexA = pair.A.Perex,
+                UrlA = pair.A.Url,
+                TitleB = pair.B.Title,
+                PerexB = pair.B.Perex,
+                UrlB = pair.B.Url,
             })
             .ToList();
         WriteSheet(workspace.PairSheet, rows);
