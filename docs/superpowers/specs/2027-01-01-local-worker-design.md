@@ -88,6 +88,9 @@ time like the admin key (`Worker:Key`; empty means every request is refused and 
   searches) or an empty answer after roughly 25 seconds. Every claim marks the worker as seen.
 - **Result**: for a request id, either the answer (text, stop reason, token usage, search result
   URLs) or a failure with a kind: `limit` (subscription limit reached) or `error`.
+- **Stop**: the worker's last call when it ends. Every request still open is released as "could not
+  do the work", so nothing waits for a timeout.
+- **Heartbeat**: keeps the worker connected while all its slots are busy.
 
 A request nobody claims within 60 seconds counts as "worker could not do the work"; a claimed
 request that gets no result within its timeout counts as `error` (see "Failure meaning").
