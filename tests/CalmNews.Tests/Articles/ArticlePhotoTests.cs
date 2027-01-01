@@ -22,5 +22,15 @@ public class ArticlePhotoTests
         Assert.Equal("a", ArticlePhoto.Choose([Photo("b", 8), Photo("a", 8)])!.Source);
 
     [Fact]
+    public void Same_photo_in_two_articles_of_the_same_time_is_chosen_by_article()
+    {
+        var a = Photo("a", 8);
+        var b = a with { Source = "b", ArticleUrl = "https://b.cz/a" };
+
+        Assert.Equal(a, ArticlePhoto.Choose([b, a]));
+        Assert.Equal(a, ArticlePhoto.Choose([a, b]));
+    }
+
+    [Fact]
     public void Event_without_photos_has_none() => Assert.Null(ArticlePhoto.Choose([]));
 }
