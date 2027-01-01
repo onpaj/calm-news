@@ -126,7 +126,7 @@ public async Task Sources_with_tiny_pictures_are_marked() =>
 
 - [ ] **Step 5: Store it.** Add the properties from Interfaces and `image_url` to the `INSERT` in `IngestStep`. In `eval/sources.json` add `"has_tiny_images": true` to iROZHLAS and BBC World, and copy the flag to new sources in `DatabaseSetup`. Leave `StableHash.Of(...)` and `TriageStep.ToArticle` as they are.
 
-- [ ] **Step 6: Create the migration:** `dotnet tool restore`, then `dotnet ef migrations add EventPhotos --project src/CalmNews.Infrastructure --output-dir Data/Migrations`. Startup never changes sources that are already in the database, so mark those at the end of `Up`:
+- [ ] **Step 6: Create the migration:** `dotnet tool restore`, then `dotnet ef migrations add EventPhotos --project src/CalmNews.Infrastructure --startup-project src/CalmNews.Api --output-dir Data/Migrations`. Startup never changes sources that are already in the database, so mark those at the end of `Up`:
 
 ```csharp
 migrationBuilder.Sql("""
