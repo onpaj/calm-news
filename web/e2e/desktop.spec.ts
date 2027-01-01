@@ -92,12 +92,16 @@ test('the list stays in view and follows scrolling', async ({ page }, info) => {
   await page.screenshot({ path: info.outputPath('scrolled.png') })
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   await expect(current(page)).toHaveText('Z regionů')
+  await expect(list(page)).toBeInViewport({ ratio: 1 })
 })
 
 test('a jump to a short section near the end highlights it until the reader scrolls', async ({ page }) => {
+  // So tall that the section cannot reach the top.
+  await page.setViewportSize({ width: 1280, height: 1400 })
   await open(page, [...allCategories.slice(0, -4), event(101, 'weather_disasters'), event(102, 'local')])
   await jump(page, 'Počasí a katastrofy').click()
   await expect(section(page, 'Počasí a katastrofy').getByRole('heading', { level: 2 })).toBeInViewport()
+  expect((await section(page, 'Počasí a katastrofy').boundingBox())!.y).toBeGreaterThan(200)
   await page.waitForTimeout(200)
   await expect(current(page)).toHaveText('Počasí a katastrofy')
   await section(page, 'Justice').evaluate((element) => element.scrollIntoView())

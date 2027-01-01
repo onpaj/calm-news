@@ -64,9 +64,10 @@ export function CategoryNav({ categories }: { categories: string[] }) {
     setCurrent(category)
   }
 
+  // The height leaves room for the footer of the page, which would otherwise push the list out of view at the end.
   return (
     <div className="absolute inset-y-0 right-full mr-12 hidden w-40 lg:block">
-      <nav ref={navRef} aria-label="Přejít na kategorii" className="sticky top-8 max-h-[calc(100vh-4rem)] overflow-y-auto text-sm">
+      <nav ref={navRef} aria-label="Přejít na kategorii" className="sticky top-8 max-h-[calc(100vh-12rem)] overflow-y-auto text-sm">
         <ul>
           {categories.map((category) => (
             <li key={category}>
@@ -74,7 +75,7 @@ export function CategoryNav({ categories }: { categories: string[] }) {
                 type="button"
                 aria-current={category === current ? 'true' : undefined}
                 onClick={() => jumpTo(category)}
-                className="w-full border-l-2 border-line py-1.5 pl-3 text-left text-slate -outline-offset-2 hover:text-ink aria-[current]:border-deep aria-[current]:font-semibold aria-[current]:text-deep"
+                className="w-full border-l-2 border-line py-1.5 pl-3 text-left text-slate focus-visible:-outline-offset-2! hover:text-ink aria-[current]:border-deep aria-[current]:font-semibold aria-[current]:text-deep"
               >
                 {categoryLabel(category)}
               </button>

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -39,13 +39,15 @@ test('lists the categories in the order of the sections', async () => {
 test('is hidden while a category is filtered', async () => {
   await findList()
   await userEvent.selectOptions(screen.getByLabelText('Kategorie'), 'Ekonomika')
-  await waitFor(() => expect(queryList()).toBeNull())
+  await screen.findByText('Víc toho k hledání není.')
+  expect(queryList()).toBeNull()
 })
 
 test('is hidden while searching', async () => {
   await findList()
   await userEvent.type(screen.getByLabelText('Hledat v událostech'), 'rozpočet{Enter}')
-  await waitFor(() => expect(queryList()).toBeNull())
+  await screen.findByText('Víc toho k hledání není.')
+  expect(queryList()).toBeNull()
 })
 
 test('category leaves the list with its last unread event', async () => {

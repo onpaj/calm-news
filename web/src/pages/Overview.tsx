@@ -119,22 +119,25 @@ export function Overview() {
           Nepodařilo se to uložit. Zkus to znovu.
         </p>
       )}
-      {error ? (
-        <Problem error={error} />
-      ) : events ? (
-        <EventList
-          events={events}
-          isFiltered={isFiltered}
-          hasLoaded={data!.length > 0}
-          onToggleRead={(event) => withTransition(() => read.toggle(event))}
-          onOpen={remember}
-          isRestored={isRestored}
-          endRef={endRef}
-        />
-      ) : (
-        <Loading />
-      )}
-      {data && !isFiltered && <InstallLine nextFocus={endRef} />}
+      {/* The list of categories stays in view along all of this. */}
+      <div className="relative">
+        {error ? (
+          <Problem error={error} />
+        ) : events ? (
+          <EventList
+            events={events}
+            isFiltered={isFiltered}
+            hasLoaded={data!.length > 0}
+            onToggleRead={(event) => withTransition(() => read.toggle(event))}
+            onOpen={remember}
+            isRestored={isRestored}
+            endRef={endRef}
+          />
+        ) : (
+          <Loading />
+        )}
+        {data && !isFiltered && <InstallLine nextFocus={endRef} />}
+      </div>
       {data && !isFiltered && <InstallDialog />}
     </div>
   )
@@ -160,12 +163,12 @@ function EventList({ events, isFiltered, hasLoaded, endRef, ...rowProps }: Event
           ))}
         </ol>
       ) : (
-        <div className="relative">
+        <>
           <CategoryNav categories={groups.map(({ category }) => category)} />
           {groups.map((section) => (
             <CategorySection key={section.category} {...section} {...rowProps} />
           ))}
-        </div>
+        </>
       )}
       <footer className="mt-6 border-t border-ink pt-5 text-center font-serif text-lg text-slate" style={{ viewTransitionName: 'end' }}>
         <p ref={endRef} tabIndex={-1}>
