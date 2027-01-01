@@ -28,12 +28,12 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
 
     private static Task<JsonNode?> GetAsync(HttpClient client, string url) => client.GetFromJsonAsync<JsonNode>(url, Ct);
 
-    private static object Profile(double min = 5, string? email = null, int hour = 7, Dictionary<string, double>? categories = null) => new
+    private static object Profile(double min = 5, string? email = null, int hour = 7, Dictionary<string, double>? categories = null, string[]? order = null) => new
     {
         name = "Já",
         digestEmail = email,
         digestHour = hour,
-        thresholds = new { minSignificance = min, maxSensationalism = 7, maxNegativity = 10, categories = categories ?? [] },
+        thresholds = new { minSignificance = min, maxSensationalism = 7, maxNegativity = 10, categories = categories ?? [], categoryOrder = order ?? [] },
     };
 
     private async Task PublishAsync()
@@ -63,6 +63,54 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
         Assert.Single((await GetAsync(first, "/api/events"))!.AsArray());
         Assert.Equal(2, (await GetAsync(second, "/api/events"))!.AsArray().Count);
         Assert.Equal(2, (await GetAsync(first, "/api/events?minSignificance=1"))!.AsArray().Count);
+    }
+
+    private async Task<HttpClient> ReaderOfEconomyAndSportAsync(object profile)
+    {
+        _app.World.PublishEconomyAndSport();
+        await _app.Pipeline.CollectAsync(Ct);
+        var (client, _) = await ReaderAsync();
+        (await client.PutAsJsonAsync("/api/profile", profile, Ct)).EnsureSuccessStatusCode();
+        return client;
+    }
+
+    private static async Task<(string, double)[]> ListAsync(HttpClient client, string url) =>
+        [.. (await GetAsync(client, url))!.AsArray().Select(e => ((string)e!["category"]!, (double)e["significance"]!))];
+
+    [Fact]
+    public async Task Overview_is_grouped_by_category_in_the_readers_order()
+    {
+        var client = await ReaderOfEconomyAndSportAsync(Profile(order: ["sport", "economy"]));
+
+        Assert.Equal([("sport", 5.5), ("economy", 9), ("economy", 8), ("economy", 7)], await ListAsync(client, "/api/events"));
+        Assert.Equal([("sport", 5.5), ("economy", 9)], await ListAsync(client, "/api/events?limit=2"));
+    }
+
+    [Fact]
+    public async Task Hidden_category_has_no_section()
+    {
+        var client = await ReaderOfEconomyAndSportAsync(Profile(categories: new() { ["sport"] = 0 }, order: ["sport", "economy"]));
+
+        Assert.Equal([("economy", 9), ("economy", 8), ("economy", 7)], await ListAsync(client, "/api/events"));
+    }
+
+    [Theory]
+    [InlineData("q=rozpo%C4%8Det", new[] { 9, 8, 7, 6, 5.5 })]
+    [InlineData("category=economy", new[] { 9.0, 8, 7, 6 })]
+    public async Task Search_and_category_filter_stay_one_list_by_significance(string filter, double[] expected)
+    {
+        var client = await ReaderOfEconomyAndSportAsync(Profile(order: ["sport", "economy"]));
+
+        Assert.Equal(expected, (await ListAsync(client, $"/api/events?{filter}")).Select(e => e.Item2));
+    }
+
+    [Fact]
+    public async Task Settings_without_an_order_are_saved_and_use_the_default_order()
+    {
+        var client = await ReaderOfEconomyAndSportAsync(new { name = "Já", digestHour = 7, thresholds = new { minSignificance = 5 } });
+
+        Assert.Empty((await GetAsync(client, "/api/profile"))!["thresholds"]!["categoryOrder"]!.AsArray());
+        Assert.Equal(["economy", "economy", "economy", "sport"], (await ListAsync(client, "/api/events")).Select(e => e.Item1));
     }
 
     [Fact]
@@ -98,7 +146,12 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
     public async Task Invalid_settings_are_refused()
     {
         var (client, _) = await ReaderAsync();
-        foreach (var bad in new[] { Profile(min: 11), Profile(email: "neni-email"), Profile(hour: 24), Profile(categories: new() { ["x"] = 1 }) })
+        object[] invalid =
+        [
+            Profile(min: 11), Profile(email: "neni-email"), Profile(hour: 24), Profile(categories: new() { ["x"] = 1 }),
+            Profile(order: ["x"]), Profile(order: ["sport", "sport"]),
+        ];
+        foreach (var bad in invalid)
         {
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/profile", bad, Ct)).StatusCode);
         }
