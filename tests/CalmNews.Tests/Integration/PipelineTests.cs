@@ -39,6 +39,23 @@ public sealed class PipelineTests(Postgres postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Photo_address_is_stored_with_the_article()
+    {
+        World.Publish("ct24", "S fotkou", 0, image: "https://i.test/a.jpg");
+        World.Publish("novinky", "Bez fotky", 1.5);
+        await _app.Pipeline.CollectAsync(Ct);
+
+        var images = await _app.QueryAsync(db => db.Articles.ToDictionaryAsync(a => a.Title, a => a.ImageUrl, Ct));
+        Assert.Equal("https://i.test/a.jpg", images["S fotkou"]);
+        Assert.Null(images["Bez fotky"]);
+    }
+
+    [Fact]
+    public async Task Sources_with_tiny_pictures_are_marked() =>
+        Assert.Equal(["BBC World", "iROZHLAS"], (await _app.QueryAsync(db =>
+            db.Sources.Where(s => s.HasTinyImages).Select(s => s.Name).ToListAsync(Ct))).Order(StringComparer.Ordinal));
+
+    [Fact]
     public async Task Running_again_pays_for_nothing_new()
     {
         World.Publish("ct24", "Rozpočet", 0);

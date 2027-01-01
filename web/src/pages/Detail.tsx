@@ -1,9 +1,11 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api, ApiError, type EventDetail } from '../api'
+import { ExternalLink } from '../components/ExternalLink'
 import { Loading, Problem } from '../components/Layout'
 import { Moon, VerdictLabel } from '../components/Moon'
-import { CATEGORIES, CLAIMS, hostOf, isWebLink, shortTime, sourceCount, VERDICTS } from '../labels'
+import { DetailPhoto } from '../components/Photo'
+import { CATEGORIES, CLAIMS, hostOf, shortTime, sourceCount, VERDICTS } from '../labels'
 import { isPlainClick } from '../overviewMemory'
 import { useLoad } from '../useLoad'
 
@@ -45,6 +47,7 @@ function Event({ event }: { event: EventDetail }) {
           <span className="text-slate">{VERDICTS[event.verdict ?? 'none'].hint}</span>
         </p>
       </div>
+      <DetailPhoto image={event.image} />
       <p className="mt-6 font-serif text-lg leading-relaxed">{event.summary}</p>
       {review && (
         <>
@@ -93,15 +96,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="mb-2 font-serif text-xl">{title}</h2>
       {children}
     </section>
-  )
-}
-
-function ExternalLink({ url, children }: { url: string; children: ReactNode }) {
-  if (!isWebLink(url)) return <>{children}</>
-  return (
-    <a href={url} target="_blank" rel="noreferrer" className="text-deep underline decoration-line underline-offset-4 hover:decoration-deep">
-      {children}
-    </a>
   )
 }
 

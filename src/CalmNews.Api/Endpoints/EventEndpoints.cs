@@ -48,8 +48,10 @@ public static class EventEndpoints
         var found = category is null && string.IsNullOrWhiteSpace(q)
             ? await OverviewAsync(query, filter, limit, ct)
             : await query.FindAsync(filter, Math.Clamp(limit ?? DefaultEvents, 1, MaxEvents), ct);
-        var read = hideRead ? FrozenSet<long>.Empty : await query.ReadIdsAsync(profile.Id, [.. found.Select(c => c.Id)], ct);
-        return Results.Ok(found.Select(c => ListedEventDto.From(c, read.Contains(c.Id))));
+        long[] ids = [.. found.Select(c => c.Id)];
+        var read = hideRead ? FrozenSet<long>.Empty : await query.ReadIdsAsync(profile.Id, ids, ct);
+        var photos = await query.PhotosAsync(ids, ct);
+        return Results.Ok(found.Select(c => ListedEventDto.From(c, read.Contains(c.Id), photos.GetValueOrDefault(c.Id))));
     }
 
     /// <summary>Section by section. Only a limit that was asked for shortens it: the sections are capped already.</summary>
@@ -69,7 +71,7 @@ public static class EventEndpoints
 
         var articles = await db.Articles.AsNoTracking().Include(a => a.Source).Where(a => a.ClusterId == id).OrderBy(a => a.PublishedAt).ToListAsync(ct);
         var review = await db.ClusterReviews.AsNoTracking().Where(r => r.ClusterId == id).OrderByDescending(r => r.CreatedAt).FirstOrDefaultAsync(ct);
-        return EventDetailDto.From(cluster, articles, review);
+        return EventDetailDto.From(cluster, articles, review, EventQuery.PhotoOf(articles));
     }
 
     private static async Task<IResult> MarkReadAsync(

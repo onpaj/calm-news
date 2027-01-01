@@ -24,7 +24,10 @@ export function InstallLine({ nextFocus }: FocusProps) {
   }
 
   return (
-    <div className="mt-10 flex flex-wrap items-center justify-center gap-x-4 text-center">
+    <div
+      className="mt-10 flex flex-wrap items-center justify-center gap-x-4 text-center"
+      style={{ viewTransitionName: 'install' }}
+    >
       <p className="mb-3 w-full">Přehled můžeš mít na ploše jako aplikaci.</p>
       <InstallButton state={state} nextFocus={nextFocus} />
       <button type="button" className={quietButtonClass} onClick={hide}>

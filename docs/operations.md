@@ -26,6 +26,12 @@ Tests: `dotnet test` (needs Docker), then in `web/` `npm test` and, against a ru
 - GitHub Actions deploy the code after every merge to `main`, once the tests pass.
 - Database migrations run by themselves when the application starts.
 
+Every deployment has a version, computed from the commits since the last release. `fix` and `perf` raise the last number (1.4.2 to 1.4.3), `feat` the middle one (1.5.0), and a breaking change, such as `feat!`, the first one (2.0.0). Other types, such as `docs` and `chore`, are deployed under the same number. When several merges come quickly after each other, an earlier one may keep the old number too; the last one then releases all the changes.
+
+The tag and the [release on GitHub](https://github.com/onpaj/calm-news/releases) with notes appear after the new version has answered in Azure. The running version is in the footer of every page, and with the commit at `/version`. Builds outside the deployment show `local`.
+
+CI checks that commits and the title of the pull request are conventional. With a merge commit the title has no effect on the version, so a breaking change has to be marked on a commit; with squashing the title is the commit. Editing the title does not start CI again: push a commit, or close and reopen the pull request.
+
 ## Administration
 
 The admin key is in Key Vault:

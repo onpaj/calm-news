@@ -8,6 +8,7 @@ import { CATEGORIES, categoryLabel, longDate } from '../labels'
 import { forgetOverview, isPlainClick, recallOverview, rememberOverview } from '../overviewMemory'
 import { useLoad } from '../useLoad'
 import { useReadToggles } from '../useReadToggles'
+import { withTransition } from '../viewTransition'
 
 const STAGGER_MS = 45
 
@@ -103,7 +104,15 @@ export function Overview() {
       {error ? (
         <Problem error={error} />
       ) : events ? (
-        <EventList events={events} isFiltered={isFiltered} hasLoaded={data!.length > 0} onToggleRead={read.toggle} onOpen={remember} isRestored={isRestored} endRef={endRef} />
+        <EventList
+          events={events}
+          isFiltered={isFiltered}
+          hasLoaded={data!.length > 0}
+          onToggleRead={(event) => withTransition(() => read.toggle(event))}
+          onOpen={remember}
+          isRestored={isRestored}
+          endRef={endRef}
+        />
       ) : (
         <Loading />
       )}
@@ -117,7 +126,7 @@ function EventList({ events, isFiltered, hasLoaded, endRef, ...rowProps }: Event
   if (events.length === 0) {
     const unfiltered = hasLoaded ? 'Všechno přečteno. Hezký den.' : 'Za posledních 24 hodin se nestalo nic nového, co by prošlo tvým nastavením.'
     return (
-      <p ref={endRef} tabIndex={-1} className="py-16 font-serif text-xl">
+      <p ref={endRef} tabIndex={-1} className="py-16 font-serif text-xl" style={{ viewTransitionName: 'end' }}>
         {isFiltered ? 'Nic takového se za posledních 24 hodin nenašlo.' : unfiltered}
       </p>
     )
@@ -134,7 +143,7 @@ function EventList({ events, isFiltered, hasLoaded, endRef, ...rowProps }: Event
       ) : (
         sections(events).map((section) => <CategorySection key={section.category} {...section} {...rowProps} />)
       )}
-      <footer className="mt-6 border-t border-ink pt-5 text-center font-serif text-lg text-slate">
+      <footer className="mt-6 border-t border-ink pt-5 text-center font-serif text-lg text-slate" style={{ viewTransitionName: 'end' }}>
         <p ref={endRef} tabIndex={-1}>
           {isFiltered ? 'Víc toho k hledání není.' : 'To je vše podstatné. Hezký den.'}
         </p>
@@ -165,7 +174,7 @@ type RowProps = Pick<EventListProps, 'onToggleRead' | 'onOpen' | 'isRestored'>
 function CategorySection({ category, start, events, ...rowProps }: Section & RowProps) {
   const titleId = useId()
   return (
-    <section aria-labelledby={titleId} className="mt-14 border-t-4 border-deep pt-3">
+    <section aria-labelledby={titleId} className="mt-14 border-t-4 border-deep pt-3" style={{ viewTransitionName: `section-${category}` }}>
       <h2 id={titleId} className="font-serif text-3xl font-semibold text-deep sm:text-4xl">
         {categoryLabel(category)}
       </h2>
@@ -187,7 +196,10 @@ interface EventRowProps extends RowProps {
 
 function EventRow({ event, index, isInSection, isRestored, onToggleRead, onOpen }: EventRowProps) {
   return (
-    <li className={isRestored ? undefined : 'rise'} style={isRestored ? undefined : { animationDelay: `${index * STAGGER_MS}ms` }}>
+    <li
+      className={isRestored ? undefined : 'rise'}
+      style={{ animationDelay: isRestored ? undefined : `${index * STAGGER_MS}ms`, viewTransitionName: `event-${event.id}` }}
+    >
       <EventItem event={event} isInSection={isInSection} onToggleRead={() => onToggleRead(event)} onOpen={onOpen} />
     </li>
   )

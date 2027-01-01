@@ -70,7 +70,8 @@ if (!app.Environment.IsDevelopment()) app.UseHsts();
 app.Use((http, next) =>
 {
     var headers = http.Response.Headers;
-    headers.ContentSecurityPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+    // Photos load from the publishers, whose image hosts are many and change.
+    headers.ContentSecurityPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
     headers.XContentTypeOptions = "nosniff";
     // Article links must not tell publishers an address that contains an access key.
     headers["Referrer-Policy"] = "no-referrer";
