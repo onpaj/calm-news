@@ -81,7 +81,8 @@ public static class ClaudeStream
         var isLimitReached = Text(limit, "status") is { } state && !state.StartsWith("allowed", StringComparison.Ordinal);
         if (isLimitReached || status is 429)
         {
-            return new WorkerFailure(WorkerFailureKind.Limit, message, ReadTime(limit, "resetsAt"));
+            // While the limit is not reached, the time is only the end of its window, up to a week away.
+            return new WorkerFailure(WorkerFailureKind.Limit, message, isLimitReached ? ReadTime(limit, "resetsAt") : null);
         }
 
         // Without any work of the model the failure says nothing about the input, unless the API refused the input itself.

@@ -133,7 +133,15 @@ public class ClaudeStreamTests
 
     [Fact]
     public void Status_429_is_a_limit() =>
-        Assert.Equal(WorkerFailureKind.Limit, Failure(Read(Failed(WorkDone, 429))).Kind);
+        Assert.Equal(new WorkerFailure(WorkerFailureKind.Limit, "reason"), Failure(Read(Failed(WorkDone, 429))));
+
+    [Theory]
+    [InlineData("allowed")]
+    [InlineData("allowed_warning")]
+    public void Status_429_does_not_wait_for_the_reset_of_a_limit_that_is_not_reached(string status) =>
+        Assert.Equal(
+            new WorkerFailure(WorkerFailureKind.Limit, "reason"),
+            Failure(Read(Rejected.Replace("rejected", status), Failed(WorkDone, 429))));
 
     [Fact]
     public void Answer_counts_even_when_it_used_up_the_limit() =>
