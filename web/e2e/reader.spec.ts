@@ -21,6 +21,7 @@ test('reader accepts an invitation, changes settings and comes back from another
   await page.screenshot({ path: info.outputPath('pozvanka.png') })
   await page.getByRole('button', { name: 'Otevřít přehled' }).click()
   await expect(page).toHaveURL('/')
+  await expect(page.getByText(/^calm-news (local|\d+\.\d+\.\d+)$/)).toBeVisible()
   await expect(page.getByText(/To je vše podstatné|nestalo nic/)).toBeVisible()
   await page.waitForTimeout(1000)
   await page.screenshot({ path: info.outputPath('prehled.png'), fullPage: true })

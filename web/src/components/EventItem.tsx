@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import type { EventSummary } from '../api'
 import { categoryLabel, sourceCount } from '../labels'
 import { Moon, VerdictLabel } from './Moon'
+import { Thumbnail } from './Photo'
 import { ReadButton } from './ReadButton'
 import { SwipeLeft } from './SwipeLeft'
 
@@ -21,7 +22,7 @@ export function EventItem({ event, isInSection, onToggleRead }: EventItemProps) 
 
   return (
     <SwipeLeft label={toggleLabel} onSwipe={onToggleRead}>
-      <article className="group relative grid grid-cols-[1.75rem_1fr] gap-x-3 py-6">
+      <article className="group relative grid grid-cols-[2.5rem_minmax(0,1fr)_auto] py-6">
         <div className={`pt-1.5 ${dimmed}`}>
           <Moon verdict={event.verdict} />
         </div>
@@ -43,6 +44,10 @@ export function EventItem({ event, isInSection, onToggleRead }: EventItemProps) 
             </p>
             <ReadButton label={toggleLabel} isRead={event.isRead} describedBy={titleId} onClick={onToggleRead} />
           </div>
+        </div>
+        {/* Lets clicks through to the stretched link, which a dimmed thumbnail would cover. */}
+        <div className={`pointer-events-none ${dimmed}`}>
+          <Thumbnail image={event.image} />
         </div>
       </article>
     </SwipeLeft>

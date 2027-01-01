@@ -19,6 +19,7 @@ public static class DatabaseSetup
             FeedUrl = s.FeedUrl,
             Language = s.Language,
             Weight = s.Weight,
+            HasTinyImages = s.HasTinyImages,
         }));
         await db.SaveChangesAsync(ct);
     }
