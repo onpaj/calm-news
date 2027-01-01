@@ -1,0 +1,57 @@
+// The numbers here describe Thresholds.cs, TriagePrompt.cs and EventQuery.cs. Change them together.
+
+export const SIGNIFICANCE_HELP = (
+  <>
+    <p>Jak velký dopad na společnost musí událost mít, aby se ti ukázala. Každá dostane známku 0–10:</p>
+    <ul>
+      <li>2 = běžná nehoda nebo výrok politika</li>
+      <li>5 = návrh zákona, který změní daně, nebo velké propouštění</li>
+      <li>8 = schválená důchodová reforma nebo začátek války</li>
+    </ul>
+    <p>Vyšší hodnota: méně zpráv, jen ty zásadní.</p>
+    <p>Nižší hodnota: víc zpráv, i drobnějších.</p>
+  </>
+)
+
+export const SENSATIONALISM_HELP = (
+  <>
+    <p>Jak moc smí titulky přehánět proti tomu, co se opravdu stalo:</p>
+    <ul>
+      <li>0 = čistě věcné</li>
+      <li>5 = zjevné přikrášlení</li>
+      <li>10 = clickbait bez obsahu</li>
+    </ul>
+    <p>Vyšší hodnota: projdou i události s křiklavými titulky. Na 10 se podle senzace nevyřazuje nic.</p>
+    <p>Nižší hodnota: zůstanou jen věcně podané. Může tak zmizet i důležitá událost, o které média píšou přehnaně.</p>
+  </>
+)
+
+export const NEGATIVITY_HELP = (
+  <>
+    <p>Kolik smrti, násilí, ztrát a konfliktů smí zpráva obsahovat. 0 = nic negativního, 10 = nejvíc.</p>
+    <p>Vyšší hodnota: víc špatných zpráv. Na 10 se podle negativity nevyřazuje nic.</p>
+    <p>Nižší hodnota: méně špatných zpráv.</p>
+    <p>Události s významností 6,5 a víc tímhle limitem projdou vždycky, aby ti neuniklo nic zásadního.</p>
+  </>
+)
+
+export const CATEGORIES_HELP = (
+  <>
+    <p>Jak snadno se do přehledu dostanou události z dané kategorie. Rozhoduje hlavní kategorie události.</p>
+    <ul>
+      <li>Skrýt = neukáže se nic, ani zásadní události</li>
+      <li>Méně = jen významnější události než jinde</li>
+      <li>Běžně = platí nejnižší významnost, jak je nastavená nahoře</li>
+      <li>Více = projdou i méně významné události</li>
+    </ul>
+    <p>Příklad: při nejnižší významnosti 5 stačí u „Více“ asi 4, u „Méně“ je potřeba aspoň 7,1.</p>
+    <p>Když nejnižší významnost nastavíš nad 7, znamená „Méně“ totéž co „Skrýt“.</p>
+  </>
+)
+
+export const DIGEST_HELP = (
+  <>
+    <p>Jednou denně ti přijde nejvýš 10 událostí, o kterých se psalo za posledních 24 hodin a které prošly nastavením nahoře. Nejvýznamnější jsou první.</p>
+    <p>E-mail odejde po zvolené hodině pražského času. Co už ti jednou přišlo, znovu se neposílá, a když není co poslat, nepřijde nic.</p>
+  </>
+)

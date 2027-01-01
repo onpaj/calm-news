@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { api, ApiError, type Profile, type Thresholds } from '../api'
+import { useHelp } from '../components/Help'
 import { Loading, Problem } from '../components/Layout'
 import { CATEGORIES } from '../labels'
 import { useLoad } from '../useLoad'
+import { CATEGORIES_HELP, DIGEST_HELP, NEGATIVITY_HELP, SENSATIONALISM_HELP, SIGNIFICANCE_HELP } from './settingsHelp'
 
 const WEIGHTS = [
   { value: 0, label: 'Skrýt' },
@@ -10,6 +12,7 @@ const WEIGHTS = [
   { value: 1, label: 'Běžně' },
   { value: 1.3, label: 'Více' },
 ]
+const SCALE_MAX = 10
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
 
 export function Settings() {
@@ -50,26 +53,31 @@ function SettingsForm({ initial }: { initial: Profile }) {
         <legend className="font-serif text-xl">Co se do přehledu dostane</legend>
         <Slider
           label="Nejnižší významnost"
-          hint="Vyšší hodnota znamená kratší přehled."
+          low="delší přehled"
+          high="kratší přehled"
+          help={SIGNIFICANCE_HELP}
           value={profile.thresholds.minSignificance}
           onChange={(minSignificance) => changeThresholds({ minSignificance })}
         />
         <Slider
           label="Nejvyšší míra senzace"
-          hint="Nižší hodnota vyřadí zprávy s přehnanými titulky."
+          low="jen věcné titulky"
+          high="i clickbait"
+          help={SENSATIONALISM_HELP}
           value={profile.thresholds.maxSensationalism}
           onChange={(maxSensationalism) => changeThresholds({ maxSensationalism })}
         />
         <Slider
           label="Nejvyšší míra negativity"
-          hint="Opravdu důležité zprávy projdou vždycky, i když jsou špatné."
+          low="méně špatných zpráv"
+          high="bez omezení"
+          help={NEGATIVITY_HELP}
           value={profile.thresholds.maxNegativity}
           onChange={(maxNegativity) => changeThresholds({ maxNegativity })}
         />
       </fieldset>
 
-      <fieldset className="mt-12">
-        <legend className="font-serif text-xl">Kategorie</legend>
+      <ExplainedFieldset title="Kategorie" help={CATEGORIES_HELP}>
         <ul className="mt-3 grid gap-x-10 sm:grid-cols-2">
           {Object.entries(CATEGORIES).map(([key, label]) => (
             <li key={key}>
@@ -90,10 +98,9 @@ function SettingsForm({ initial }: { initial: Profile }) {
             </li>
           ))}
         </ul>
-      </fieldset>
+      </ExplainedFieldset>
 
-      <fieldset className="mt-12">
-        <legend className="font-serif text-xl">Denní přehled e-mailem</legend>
+      <ExplainedFieldset title="Denní přehled e-mailem" help={DIGEST_HELP}>
         <div className="mt-3 flex flex-wrap gap-6">
           <label className="flex-1 basis-60 text-sm text-slate">
             E-mail (prázdný = neposílat)
@@ -120,7 +127,7 @@ function SettingsForm({ initial }: { initial: Profile }) {
             </select>
           </label>
         </div>
-      </fieldset>
+      </ExplainedFieldset>
 
       <div className="mt-10 flex items-center gap-4">
         <button type="submit" className="bg-ink px-6 py-3 text-mist hover:bg-deep">
@@ -139,15 +146,62 @@ function SettingsForm({ initial }: { initial: Profile }) {
 const nearestWeight = (value: number) =>
   WEIGHTS.reduce((best, { value: option }) => (Math.abs(option - value) < Math.abs(best - value) ? option : best), 1)
 
-function Slider({ label, hint, value, onChange }: { label: string; hint: string; value: number; onChange: (value: number) => void }) {
+function ExplainedFieldset({ title, help, children }: { title: string; help: ReactNode; children: ReactNode }) {
+  const titleId = useId()
+  const { button, panel } = useHelp(title, help)
   return (
-    <label className="mt-5 block">
-      <span className="flex justify-between">
-        {label} <output className="tabular-nums">{value.toLocaleString('cs')}</output>
-      </span>
-      <input type="range" min={0} max={10} step={0.5} value={value} className="mt-2 w-full" onChange={(event) => onChange(Number(event.target.value))} />
-      <span className="text-sm text-slate">{hint}</span>
-    </label>
+    <fieldset className="mt-12" aria-labelledby={titleId}>
+      <legend className="font-serif text-xl">
+        <span id={titleId}>{title}</span>
+        {button}
+      </legend>
+      {panel}
+      {children}
+    </fieldset>
+  )
+}
+
+interface SliderProps {
+  label: string
+  /** What the lowest and the highest value do. */
+  low: string
+  high: string
+  help: ReactNode
+  value: number
+  onChange: (value: number) => void
+}
+
+function Slider({ label, low, high, help, value, onChange }: SliderProps) {
+  const id = useId()
+  const endsId = `${id}-ends`
+  const { button, panel } = useHelp(label, help)
+  return (
+    <div className="mt-5">
+      <div className="flex items-center justify-between">
+        <span>
+          <label htmlFor={id}>{label}</label>
+          {button}
+        </span>
+        <output htmlFor={id} className="tabular-nums">
+          {value.toLocaleString('cs')}
+        </output>
+      </div>
+      <input
+        id={id}
+        type="range"
+        min={0}
+        max={SCALE_MAX}
+        step={0.5}
+        value={value}
+        aria-describedby={endsId}
+        className="mt-2 w-full"
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
+      <div id={endsId} className="flex justify-between gap-4 text-sm text-slate">
+        <span>0 · {low}</span> <span className="text-right">{high} · {SCALE_MAX}</span>
+      </div>
+      {panel}
+    </div>
   )
 }
 

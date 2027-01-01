@@ -64,6 +64,35 @@ test('settings save the changed category and show server validation', async () =
   expect(sent.thresholds.categories).toEqual({ sport: 0 })
 })
 
+test.each([
+  ['Nejnižší významnost', /2 = běžná nehoda/],
+  ['Nejvyšší míra senzace', /5 = zjevné přikrášlení/],
+  ['Nejvyšší míra negativity', /6,5 a víc/],
+  ['Kategorie', /Méně“ totéž co „Skrýt/],
+  ['Denní přehled e-mailem', /nejvýš 10 událostí/],
+])('settings explain %s on request', async (topic, explanation) => {
+  // Arrange
+  open('/nastaveni', { 'GET /api/profile': [200, profile] })
+  const button = await screen.findByRole('button', { name: `Vysvětlení: ${topic}` })
+  expect(screen.queryByText(explanation)).toBeNull()
+
+  // Act
+  await userEvent.click(button)
+
+  // Assert
+  expect(screen.getByText(explanation)).toBeTruthy()
+  expect(button.getAttribute('aria-expanded')).toBe('true')
+  await userEvent.click(button)
+  expect(screen.queryByText(explanation)).toBeNull()
+})
+
+test('settings say what both ends of a slider do', async () => {
+  open('/nastaveni', { 'GET /api/profile': [200, profile] })
+  const slider = await screen.findByRole('slider', { name: 'Nejnižší významnost' })
+  const ends = document.getElementById(slider.getAttribute('aria-describedby')!)!
+  expect(ends.textContent).toMatch(/0 · delší přehled.*kratší přehled · 10/)
+})
+
 test('invitation is used only after a click', async () => {
   const fetchMock = open('/pozvanka/abc', { 'POST /api/invites/abc/accept': [200, profile], 'GET /api/events': [200, []] })
   expect(fetchMock).not.toHaveBeenCalled()
