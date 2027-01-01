@@ -54,7 +54,7 @@ export const LEARNED_HELP = (
   <>
     <p>Témata, která přehled zná z tvých voleb „Více takových“ a „Méně takových“ u událostí.</p>
     <p>Každá volba posune témata události o jeden stupeň, nejvýš o šest na každou stranu. Šest stupňů působí stejně jako Méně nebo Více u kategorie.</p>
-    <p>Méně: událost s tím tématem musí být významnější, aby se ukázala. Události s významností od 6,5 se ukážou vždy.</p>
+    <p>Méně: událost s tím tématem musí být významnější, aby se ukázala. Události s významností od 6,5 tahle volba neskryje.</p>
     <p>Více: ukážou se i méně významné události s tím tématem.</p>
   </>
 )

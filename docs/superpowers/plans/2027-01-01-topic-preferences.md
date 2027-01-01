@@ -292,7 +292,7 @@ Expected: a migration that creates `topic_preferences` with the composite key an
 - `LEARNED_HELP`, four paragraphs:
   - `Témata, která přehled zná z tvých voleb „Více takových“ a „Méně takových“ u událostí.`
   - `Každá volba posune témata události o jeden stupeň, nejvýš o šest na každou stranu. Šest stupňů působí stejně jako Méně nebo Více u kategorie.`
-  - `Méně: událost s tím tématem musí být významnější, aby se ukázala. Události s významností od 6,5 se ukážou vždy.`
+  - `Méně: událost s tím tématem musí být významnější, aby se ukázala. Události s významností od 6,5 tahle volba neskryje.`
   - `Více: ukážou se i méně významné události s tím tématem.`
 
 - [ ] **Step 1: Write the failing tests** in `App.test.tsx`.
