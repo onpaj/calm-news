@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
-import { event, open, profile, type Reply } from './testSupport'
+import { drag, event, open, profile, type Reply } from './testSupport'
 
 const learned = [{ keyword: 'daně & odvody', level: -3 }, { keyword: 'hokej', level: 2 }]
 const NOTHING_LEARNED = 'Zatím nic. V přehledu u události zvol „Více takových“ nebo „Méně takových“ a přehled se podle toho příště upraví.'
@@ -328,4 +328,215 @@ test('a late answer does not take focus away from elsewhere', async () => {
 
   expect(button('Zpět')).toBeTruthy()
   expect(document.activeElement).toBe(search)
+})
+
+const MORE = 'Více takových'
+const LESS = 'Méně takových'
+const SWIPE_RIGHT: [number, number][] = [[320, 100], [420, 100]]
+const SWIPE_LEFT: [number, number][] = [[280, 100], [180, 100]]
+const MARK_READ = 'PUT /api/events/7/read'
+const puts = (fetchMock: ReturnType<typeof open>) => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')
+const countButtons = (name: string) => screen.queryAllByRole('button', { name }).length
+/** The element the finger moves. */
+const shift = () => screen.getByRole('article').parentElement!.style.transform
+/** Pointer down, pointer up and click, as a finger sends them. */
+const tap = (target: Element) => userEvent.pointer({ keys: '[TouchA]', target })
+
+async function openBySwipe(routes: Record<string, Reply | (() => Promise<Reply>)> = {}) {
+  const fetchMock = openTopics({ [MARK_READ]: [204, null], 'GET /api/events/7': [200, event], ...routes })
+  drag(await screen.findByRole('article'), SWIPE_RIGHT)
+  expect(button(MORE)).toBeTruthy()
+  return fetchMock
+}
+
+test('swipe right opens the actions and one of them is sent', async () => {
+  const fetchMock = await openBySwipe({ [PREFER]: [200, [{ keyword: 'hokej', level: 1 }]] })
+  expect(shift()).toBe('translateX(96px)')
+  expect(posts(fetchMock)).toEqual([])
+
+  await tap(button(MORE))
+
+  expect(await screen.findByText('Příště více: hokej.')).toBeTruthy()
+  expect(JSON.parse(posts(fetchMock)[0]![1]!.body as string)).toEqual({ direction: 'more' })
+  expect(puts(fetchMock)).toEqual([])
+  expect(queryButton(MORE)).toBeNull()
+  expect(shift()).toBe('')
+})
+
+test.each([
+  ['short swipe right', [[320, 100], [360, 100]], 'touch'],
+  ['vertical drag', [[305, 160], [310, 260]], 'touch'],
+  ['mouse drag right', [[320, 100], [420, 100]], 'mouse'],
+] as const)('%s opens nothing', async (_name, moves, pointerType) => {
+  openTopics()
+  drag(await screen.findByRole('article'), moves.map(([x, y]) => [x, y]), pointerType)
+  expect(queryButton(MORE)).toBeNull()
+  expect(queryButton(LESS)).toBeNull()
+  expect(shift()).toBe('')
+})
+
+test('content follows the finger to the right no further than the strip', async () => {
+  openTopics()
+  const article = await screen.findByRole('article')
+  const finger = { pointerId: 1, pointerType: 'touch', clientY: 100 }
+  fireEvent.pointerDown(article, { ...finger, clientX: 100 })
+  fireEvent.pointerMove(article, { ...finger, clientX: 150 })
+  expect(shift()).toBe('translateX(50px)')
+  fireEvent.pointerMove(article, { ...finger, clientX: 350 })
+  expect(shift()).toBe('translateX(96px)')
+  // The direction is decided once: the same drag cannot turn into the left swipe.
+  fireEvent.pointerMove(article, { ...finger, clientX: 0 })
+  expect(shift()).toBe('')
+})
+
+test('a cancelled right drag opens nothing', async () => {
+  openTopics()
+  const article = await screen.findByRole('article')
+  const finger = { pointerId: 1, pointerType: 'touch', clientY: 100 }
+  fireEvent.pointerDown(article, { ...finger, clientX: 100 })
+  fireEvent.pointerMove(article, { ...finger, clientX: 250 })
+  fireEvent.pointerCancel(article, finger)
+  expect(shift()).toBe('')
+  expect(queryButton(MORE)).toBeNull()
+})
+
+test('a drag that turns back to the left does not mark the event read', async () => {
+  const fetchMock = openTopics({ [MARK_READ]: [204, null] })
+  drag(await screen.findByRole('article'), [[330, 100], [150, 100]])
+  expect(queryButton(MORE)).toBeNull()
+  expect(puts(fetchMock)).toEqual([])
+})
+
+test('swiping back closes the actions without marking the event read', async () => {
+  const fetchMock = await openBySwipe()
+  drag(screen.getByRole('article'), SWIPE_LEFT)
+  expect(queryButton(MORE)).toBeNull()
+  expect(shift()).toBe('')
+  expect(screen.getByRole('link', { name: event.title })).toBeTruthy()
+  expect(puts(fetchMock)).toEqual([])
+})
+
+test('swiping back from one of the actions closes them and sends nothing', async () => {
+  const fetchMock = await openBySwipe()
+  const more = button(MORE)
+  const finger = { pointerId: 1, pointerType: 'touch', clientY: 100 }
+  fireEvent.pointerDown(more, { ...finger, clientX: 80 })
+  fireEvent.pointerMove(more, { ...finger, clientX: 40 })
+  expect(shift()).toBe('translateX(56px)')
+  fireEvent.pointerUp(more, { ...finger, clientX: 40 })
+  fireEvent.click(screen.getByRole('article'))
+
+  expect(queryButton(MORE)).toBeNull()
+  expect(posts(fetchMock)).toEqual([])
+  expect(puts(fetchMock)).toEqual([])
+})
+
+test('a cancelled drag back leaves the actions open', async () => {
+  await openBySwipe()
+  const finger = { pointerId: 1, pointerType: 'touch', clientY: 100 }
+  fireEvent.pointerDown(button(MORE), { ...finger, clientX: 80 })
+  fireEvent.pointerMove(button(MORE), { ...finger, clientX: 0 })
+  fireEvent.pointerCancel(button(MORE), finger)
+  expect(button(MORE)).toBeTruthy()
+  expect(shift()).toBe('translateX(96px)')
+})
+
+test('swipe right never opens the detail', async () => {
+  const fetchMock = await openBySwipe()
+  fireEvent.click(screen.getByRole('link', { name: event.title }))
+  fireEvent.click(screen.getByRole('article'))
+  expect(screen.getByLabelText('Hledat v událostech')).toBeTruthy()
+  expect(fetchMock.mock.calls.some(([url]) => url === '/api/events/7')).toBe(false)
+})
+
+test('event without topics does not swipe right', async () => {
+  openTopics({ 'GET /api/events': [200, [{ ...event, topics: [] }]] })
+  const article = await screen.findByRole('article')
+  fireEvent.pointerDown(article, { pointerId: 1, pointerType: 'touch', clientX: 300, clientY: 100 })
+  fireEvent.pointerMove(article, { pointerId: 1, pointerType: 'touch', clientX: 420, clientY: 100 })
+  expect(shift()).toBe('')
+  fireEvent.pointerUp(article, { pointerId: 1, pointerType: 'touch', clientX: 420, clientY: 100 })
+  expect(queryButton(MORE)).toBeNull()
+  expect(shift()).toBe('')
+})
+
+test.each(['[TouchA]', '[MouseLeft]'])('the button of the item opens and closes the strip with %s', async (keys) => {
+  openTopics()
+  const toggle = await screen.findByRole('button', { name: TOPICS_BUTTON })
+  await userEvent.pointer({ keys, target: toggle })
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  expect(shift()).toBe('translateX(96px)')
+  expect([countButtons(MORE), countButtons(LESS)]).toEqual([1, 1])
+
+  await userEvent.pointer({ keys, target: toggle })
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect([countButtons(MORE), countButtons(LESS)]).toEqual([0, 0])
+  expect(shift()).toBe('')
+})
+
+test('each action exists once after a swipe', async () => {
+  await openBySwipe()
+  expect([countButtons(MORE), countButtons(LESS)]).toEqual([1, 1])
+  expect(button(TOPICS_BUTTON).getAttribute('aria-expanded')).toBe('true')
+})
+
+test('pointer down elsewhere on the page closes the strip', async () => {
+  await openBySwipe()
+  fireEvent.pointerDown(screen.getByRole('link', { name: 'Nastavení' }))
+  expect(queryButton(MORE)).toBeNull()
+  expect(shift()).toBe('')
+})
+
+test('opening the actions of another item closes the first ones', async () => {
+  const other = { ...event, id: 8, title: 'Sparta vyhrála' }
+  openTopics({ 'GET /api/events': [200, [event, other]] })
+  const toggles = await screen.findAllByRole('button', { name: TOPICS_BUTTON })
+  await tap(toggles[0]!)
+  await tap(toggles[1]!)
+  expect(toggles.map((toggle) => toggle.getAttribute('aria-expanded'))).toEqual(['false', 'true'])
+  expect([countButtons(MORE), countButtons(LESS)]).toEqual([1, 1])
+})
+
+test.each(['[TouchA]', '[MouseLeft]'])('%s on the content of an open item only closes the strip', async (keys) => {
+  const fetchMock = await openBySwipe()
+  const wasOpened = () => fetchMock.mock.calls.some(([url]) => url === '/api/events/7')
+  const link = screen.getByRole('link', { name: event.title })
+  await userEvent.pointer({ keys, target: link })
+  expect(queryButton(MORE)).toBeNull()
+  expect(wasOpened()).toBe(false)
+
+  await userEvent.pointer({ keys, target: link })
+  expect(wasOpened()).toBe(true)
+})
+
+test('the strip stays open until the server answers', async () => {
+  const held = heldReply()
+  const fetchMock = await openBySwipe({ [PREFER]: held.route })
+  await tap(button(LESS))
+  drag(screen.getByRole('article'), SWIPE_LEFT)
+  drag(button(MORE), SWIPE_LEFT)
+  fireEvent.pointerDown(document.body)
+  expect(button(MORE)).toBeTruthy()
+  expect(shift()).toBe('translateX(96px)')
+
+  await held.answer(200, lessAnswer)
+  expect(screen.getByText('Příště méně: hokej, sparta praha.')).toBeTruthy()
+  expect(queryButton(MORE)).toBeNull()
+  expect(shift()).toBe('')
+  expect(puts(fetchMock)).toEqual([])
+})
+
+test('the actions follow the button for the keyboard and keep the focus in the item', async () => {
+  openTopics()
+  const toggle = await screen.findByRole('button', { name: TOPICS_BUTTON })
+  toggle.focus()
+  await userEvent.keyboard('{Enter}')
+  expect(document.activeElement).toBe(toggle)
+  await userEvent.tab()
+  expect(document.activeElement).toBe(button(MORE))
+  await userEvent.tab()
+  expect(document.activeElement).toBe(button(LESS))
+
+  await userEvent.keyboard('{Enter}')
+  expect(document.activeElement).toBe(await screen.findByRole('button', { name: 'Zpět' }))
 })

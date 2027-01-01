@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type Direction, type EventSummary, type TopicLevel } from '../api'
+import { ACTIONS_CONTROL } from './useSwipe'
 
 /** A text button in the metadata line of an event. Above the stretched link, otherwise a click would open the detail. */
 export const META_BUTTON_CLASS = 'relative z-10 cursor-pointer py-1 text-ink underline decoration-line underline-offset-4 hover:decoration-ink'
@@ -63,8 +64,9 @@ function useFocusAfterStep(step: TopicState['step']) {
   return { container, toggle, back }
 }
 
+/** The button that opens the choices, and what came of the one the reader made. */
 export function TopicActions({ actions }: { actions: ReturnType<typeof useTopicActions> }) {
-  const { titleId, state, open, close, choose, undo } = actions
+  const { titleId, state, open, close, undo } = actions
   const { container, toggle, back } = useFocusAfterStep(state.step)
   const isMenuOpen = state.step === 'menu'
   const isDone = state.step === 'done'
@@ -86,22 +88,35 @@ export function TopicActions({ actions }: { actions: ReturnType<typeof useTopicA
           Zpět
         </button>
       ) : (
-        <>
-          <button {...button} ref={toggle} aria-expanded={isMenuOpen} onClick={isMenuOpen ? close : open}>
-            Více nebo méně takových
-          </button>
-          {isMenuOpen && (
-            <>
-              <button {...button} onClick={() => choose('more')}>
-                Více takových
-              </button>
-              <button {...button} onClick={() => choose('less')}>
-                Méně takových
-              </button>
-            </>
-          )}
-        </>
+        <button {...button} {...ACTIONS_CONTROL} ref={toggle} aria-expanded={isMenuOpen} onClick={isMenuOpen ? close : open}>
+          Více nebo méně takových
+        </button>
       )}
+    </div>
+  )
+}
+
+const CHOICES = [
+  { direction: 'more', label: 'Více takových' },
+  { direction: 'less', label: 'Méně takových' },
+] as const
+
+/** The two choices, one above the other, for the strip beside the event. */
+export function TopicChoices({ actions: { titleId, choose } }: { actions: ReturnType<typeof useTopicActions> }) {
+  return (
+    <div className="flex h-full flex-col divide-y divide-mist/40">
+      {CHOICES.map(({ direction, label }) => (
+        <button
+          key={direction}
+          type="button"
+          aria-describedby={titleId}
+          onClick={() => choose(direction)}
+          // The usual outline has the colour of the strip and would be cut off at its edge.
+          className="flex-1 cursor-pointer px-1 text-center text-sm font-semibold focus-visible:-outline-offset-4! focus-visible:outline-mist!"
+        >
+          {label}
+        </button>
+      ))}
     </div>
   )
 }

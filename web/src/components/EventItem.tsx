@@ -2,8 +2,8 @@ import { Link } from 'react-router'
 import type { EventSummary } from '../api'
 import { categoryLabel, sourceCount } from '../labels'
 import { Moon, VerdictLabel } from './Moon'
-import { SwipeLeft } from './SwipeLeft'
-import { META_BUTTON_CLASS, TopicActions, useTopicActions } from './TopicActions'
+import { Swipe } from './Swipe'
+import { META_BUTTON_CLASS, TopicActions, TopicChoices, useTopicActions } from './TopicActions'
 
 interface EventItemProps {
   event: EventSummary
@@ -16,12 +16,20 @@ export function EventItem({ event, isInSection, onToggleRead }: EventItemProps) 
   const Title = isInSection ? 'h3' : 'h2'
   const topicActions = useTopicActions(event)
   const { titleId } = topicActions
+  const hasTopics = event.topics.length > 0
   const toggleLabel = event.isRead ? 'Vrátit mezi nepřečtené' : 'Přečteno'
   // Not the line with the label: its warning colour would be too faint to read.
   const dimmed = event.isRead ? 'opacity-70' : ''
 
   return (
-    <SwipeLeft label={toggleLabel} onSwipe={onToggleRead}>
+    <Swipe
+      label={toggleLabel}
+      onSwipe={onToggleRead}
+      actions={hasTopics && <TopicChoices actions={topicActions} />}
+      isActionsOpen={topicActions.state.step === 'menu'}
+      onOpenActions={topicActions.open}
+      onCloseActions={topicActions.close}
+    >
       <article className="group relative grid grid-cols-[1.75rem_1fr] gap-x-3 py-6">
         <div className={`pt-1.5 ${dimmed}`}>
           <Moon verdict={event.verdict} />
@@ -45,10 +53,10 @@ export function EventItem({ event, isInSection, onToggleRead }: EventItemProps) 
             <button type="button" aria-describedby={titleId} onClick={onToggleRead} className={META_BUTTON_CLASS}>
               {toggleLabel}
             </button>
-            {event.topics.length > 0 && <TopicActions actions={topicActions} />}
+            {hasTopics && <TopicActions actions={topicActions} />}
           </div>
         </div>
       </article>
-    </SwipeLeft>
+    </Swipe>
   )
 }
