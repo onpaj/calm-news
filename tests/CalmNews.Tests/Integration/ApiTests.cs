@@ -358,6 +358,24 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Opposite_actions_on_events_sharing_topics_leave_no_neutral_level()
+    {
+        _app.World.Publish("ct24", "Zápas", 0, keywords: [("hokej", "topic"), ("sparta praha", "org"), ("extraliga", "topic")]);
+        _app.World.Publish("novinky", "Posila", 1.5, keywords: [("přestup", "topic"), ("sparta praha", "org"), ("hokej", "topic")]);
+        await _app.Pipeline.CollectAsync(Ct);
+        var (client, _) = await ReaderAsync();
+        var match = await EventAsync(client, "Zápas");
+        var signing = await EventAsync(client, "Posila");
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 3)
+            .SelectMany(_ => new[] { PreferAsync(client, match, "more"), PreferAsync(client, signing, "less") }));
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        Assert.Equal([("extraliga", 3), ("přestup", -3)], await LearnedAsync(client));
+        Assert.DoesNotContain(await StoredAsync(), p => p.Level == 0);
+    }
+
+    [Fact]
     public async Task Unknown_event_or_direction_is_refused()
     {
         await PublishAsync();

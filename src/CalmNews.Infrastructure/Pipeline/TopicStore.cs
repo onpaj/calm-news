@@ -39,8 +39,11 @@ public class TopicStore(CalmDbContext db)
         if (!keywords.TryGetValue(clusterId, out var carried)) return [];
 
         var topics = TopicPreferences.Topics(carried);
+        // Together, so that a level of 0 is never seen and a failed action moves nothing and can be repeated.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var levels = await UpsertAsync(profileId, topics, delta, now.ToUniversalTime(), ct);
         await db.TopicPreferences.Where(p => p.ProfileId == profileId && p.Level == 0).ExecuteDeleteAsync(ct);
+        await transaction.CommitAsync(ct);
         return [.. topics.Select(k => new TopicLevel(k, levels[k]))];
     }
 
