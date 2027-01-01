@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, type EventSummary } from './api'
+import { forgetOverview } from './overviewMemory'
 
 /** An object rather than a bare boolean: its identity tells one click from the next. */
 interface Toggle {
@@ -34,6 +35,7 @@ export function useReadToggles(list: Toggles['list']) {
 
   const toggle = (event: EventSummary) => {
     const next: Toggle = { isRead: !event.isRead }
+    forgetOverview()
     setState((current) => {
       const base = current.list === list ? current : none(list)
       return { ...base, shown: { ...base.shown, [event.id]: next } }
@@ -45,6 +47,8 @@ export function useReadToggles(list: Toggles['list']) {
         settle((toggles) => ({ ...toggles, saved: { ...toggles.saved, [event.id]: next } }))
       },
       () => {
+        // One taken since the click shows a mark the server does not have.
+        forgetOverview()
         setHasFailed(true)
         settle((toggles) => undo(toggles, event.id, next))
       },

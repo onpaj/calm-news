@@ -6,5 +6,7 @@ public record ArticlePhoto(string Url, string Source, string ArticleUrl, DateTim
 {
     /// <summary>The earliest one that is large enough; a tiny one is still better than none.</summary>
     public static ArticlePhoto? Choose(IEnumerable<ArticlePhoto> photos) =>
-        photos.OrderBy(p => p.IsTiny).ThenBy(p => p.PublishedAt).ThenBy(p => p.Url, StringComparer.Ordinal).FirstOrDefault();
+        photos.OrderBy(p => p.IsTiny).ThenBy(p => p.PublishedAt)
+            .ThenBy(p => p.Url, StringComparer.Ordinal).ThenBy(p => p.ArticleUrl, StringComparer.Ordinal)
+            .FirstOrDefault();
 }

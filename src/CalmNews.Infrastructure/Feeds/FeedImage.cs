@@ -9,13 +9,15 @@ internal static class FeedImage
 {
     private static readonly XNamespace Media = "http://search.yahoo.com/mrss/";
 
+    private const int TrackingPixelWidth = 1;
+
     private record Candidate(string? Url, string? Width = null);
 
     /// <returns>The widest usable photo, the first of equally wide ones, or null.</returns>
     public static string? Find(XElement item, int maxUrlLength) =>
         Enclosures(item).Concat(MediaElements(item)).Concat(ImageElements(item)).Concat(HtmlImages(item))
             .Select(candidate => (Url: Usable(candidate.Url, maxUrlLength), Width: Pixels(candidate.Width)))
-            .Where(candidate => candidate.Url is not null)
+            .Where(candidate => candidate.Url is not null && candidate.Width is not <= TrackingPixelWidth)
             .OrderByDescending(candidate => candidate.Width)
             .Select(candidate => candidate.Url)
             .FirstOrDefault();
@@ -50,6 +52,6 @@ internal static class FeedImage
             ? uri.AbsoluteUri
             : null;
 
-    private static int Pixels(string? width) =>
-        int.TryParse(width, NumberStyles.None, CultureInfo.InvariantCulture, out var pixels) ? pixels : 0;
+    private static int? Pixels(string? width) =>
+        int.TryParse(width, NumberStyles.None, CultureInfo.InvariantCulture, out var pixels) ? pixels : null;
 }

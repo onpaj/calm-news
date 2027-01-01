@@ -5,6 +5,7 @@ import { useHelp } from '../components/Help'
 import { InstallSetting } from '../components/Install'
 import { Loading, Problem } from '../components/Layout'
 import { CATEGORIES } from '../labels'
+import { forgetOverview } from '../overviewMemory'
 import { useLoad } from '../useLoad'
 import { CATEGORIES_HELP, DIGEST_HELP, NEGATIVITY_HELP, SENSATIONALISM_HELP, SIGNIFICANCE_HELP } from './settingsHelp'
 
@@ -33,8 +34,12 @@ function SettingsForm({ initial }: { initial: Profile }) {
   const changeThresholds = (part: Partial<Thresholds>) => change({ thresholds: { ...profile.thresholds, ...part } })
 
   const save = async () => {
+    // The settings decide what the overview holds. Forgotten now, because the reader may go back while this runs
+    // or the answer may get lost, and again after, for a snapshot taken meanwhile.
+    forgetOverview()
     try {
       setProfile(await api.saveProfile(profile))
+      forgetOverview()
       setStatus({ text: 'Uloženo.', isError: false })
     } catch (error) {
       setStatus({ text: error instanceof ApiError ? error.message : 'Uložení se nepovedlo.', isError: true })

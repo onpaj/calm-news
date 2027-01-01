@@ -3,10 +3,11 @@ import { ApiError } from './api'
 
 export type Loaded<T> = { data: T; error?: undefined } | { data?: undefined; error: ApiError } | { data?: undefined; error?: undefined }
 
-/** Loads again whenever the key changes and ignores answers that arrive too late. */
-export function useLoad<T>(key: string, load: () => Promise<T>): Loaded<T> {
-  const [state, setState] = useState<{ key: string; result: Loaded<T> }>({ key, result: {} })
+/** Loads again whenever the key changes and ignores answers that arrive too late. Initial data stands in for the first load. */
+export function useLoad<T>(key: string, load: () => Promise<T>, initial?: T): Loaded<T> {
+  const [state, setState] = useState<{ key: string; result: Loaded<T> }>(() => ({ key, result: initial === undefined ? {} : { data: initial } }))
   useEffect(() => {
+    if (state.key === key && state.result.data !== undefined) return
     let isCurrent = true
     load().then(
       (data) => isCurrent && setState({ key, result: { data } }),

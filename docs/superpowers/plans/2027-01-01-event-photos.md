@@ -126,7 +126,7 @@ public async Task Sources_with_tiny_pictures_are_marked() =>
 
 - [ ] **Step 5: Store it.** Add the properties from Interfaces and `image_url` to the `INSERT` in `IngestStep`. In `eval/sources.json` add `"has_tiny_images": true` to iROZHLAS and BBC World, and copy the flag to new sources in `DatabaseSetup`. Leave `StableHash.Of(...)` and `TriageStep.ToArticle` as they are.
 
-- [ ] **Step 6: Create the migration:** `dotnet tool restore`, then `dotnet ef migrations add EventPhotos --project src/CalmNews.Infrastructure --output-dir Data/Migrations`. Startup never changes sources that are already in the database, so mark those at the end of `Up`:
+- [ ] **Step 6: Create the migration:** `dotnet tool restore`, then `dotnet ef migrations add EventPhotos --project src/CalmNews.Infrastructure --startup-project src/CalmNews.Api --output-dir Data/Migrations`. Startup never changes sources that are already in the database, so mark those at the end of `Up`:
 
 ```csharp
 migrationBuilder.Sql("""
@@ -290,7 +290,7 @@ test.each([null, undefined])('event whose image is %s is only text', async (miss
 
 - [ ] **Step 3: Implement `Photo.tsx`.** Both components render a `<figure>` and return `null` without an image or after `onError`. Set `draggable={false}`, so that dragging the photo does not get in the way of the swipe.
   - `Thumbnail`: `w-24 sm:w-32`, the image in a fixed `aspect-[3/2]` box with `object-cover` and `loading="lazy"`; the source below in `text-xs text-slate`, allowed to wrap.
-  - `DetailPhoto`: `max-w-full max-h-96` with its own proportions, never enlarged. Until `onLoad`, the image keeps a full-width `aspect-[3/2]` box so that the text below does not jump. Caption: `Foto: ` and a link to `articleUrl`. Move `ExternalLink` from `Detail.tsx` to `web/src/components/ExternalLink.tsx` and use it in both places.
+  - `DetailPhoto`: its own proportions, never enlarged, centred on `bg-haze` in a full-width `aspect-[3/2] max-h-96` box that stays the same before and after loading so that the text below does not jump. Caption: `Foto: ` and a link to `articleUrl`. Move `ExternalLink` from `Detail.tsx` to `web/src/components/ExternalLink.tsx` and use it in both places.
 
 - [ ] **Step 4: Place them.** In `EventItem`, a third grid column `auto` holds `Thumbnail`; an event without a photo must keep the full text width (give the text column `minmax(0,1fr)` and put the column gap on the figure, not on the grid). The stretched title link still covers the thumbnail. In `Detail`, `DetailPhoto` goes between the verification label and the summary.
 
