@@ -297,6 +297,83 @@ public sealed class PipelineTests(Postgres postgres) : IAsyncDisposable
         Assert.All(["Inflace", "Koruna", "Mzdy", "Úrokové sazby", "Hokej"], title => Assert.Contains(title, text));
     }
 
+    private Task LearnAsync(string keyword, int level) => _app.ChangeAsync(db => db.TopicPreferences.Add(
+        new TopicPreference { ProfileId = db.Profiles.Single().Id, Keyword = keyword, Level = level, UpdatedAt = World.Now }));
+
+    private static void AssertInOrder(string text, params string[] parts)
+    {
+        var positions = parts.Select(part => text.IndexOf(part, StringComparison.Ordinal)).ToList();
+        Assert.DoesNotContain(-1, positions);
+        Assert.Equal(positions.Order(), positions);
+    }
+
+    [Fact]
+    public async Task Digest_follows_what_the_reader_asked_for_less_of()
+    {
+        World.Publish("ct24", "Přestup", 0, 5.5, category: "sport", keywords: [("hokej", "topic")]);
+        World.Publish("novinky", "Zlato", 1.5, 8, category: "sport", keywords: [("hokej", "topic")]);
+        World.Publish("irozhlas", "Rozpočet", 3, 5.5);
+        await _app.Pipeline.CollectAsync(Ct);
+        await AddProfileAsync();
+        await LearnAsync("hokej", -2);
+        World.Now = World.Now.AddHours(2);
+
+        await _app.Pipeline.DigestAsync(Ct);
+
+        var text = Assert.Single(World.Emails).Content.Text;
+        Assert.Contains("Zlato", text);
+        Assert.Contains("Rozpočet", text);
+        Assert.DoesNotContain("Přestup", text);
+    }
+
+    [Fact]
+    public async Task Stored_digest_keeps_its_order_inside_sections_and_follows_the_current_order_of_categories()
+    {
+        World.Publish("ct24", "Fotbal", 0, 6, category: "sport", keywords: [("fotbal", "topic")]);
+        World.Publish("novinky", "Hokej", 1.5, 5.8, category: "sport", keywords: [("hokej", "topic")]);
+        World.Publish("irozhlas", "Rozpočet", 3, 5.5);
+        await _app.Pipeline.CollectAsync(Ct);
+        await AddProfileAsync(thresholds: new Thresholds { CategoryOrder = ["economy", "sport"] });
+        await LearnAsync("hokej", 2);   // 5.8 × 1.10 = 6.38
+        World.Now = World.Now.AddHours(2);
+        World.IsEmailDown = true;
+        await _app.Pipeline.DigestAsync(Ct);
+        Assert.Empty(World.Emails);
+
+        // What the reader changes before the digest goes out moves its sections, not the events inside them.
+        await _app.ChangeAsync(db =>
+        {
+            db.Profiles.Single().Thresholds = new Thresholds { CategoryOrder = ["sport", "economy"] };
+            db.TopicPreferences.RemoveRange(db.TopicPreferences);
+        });
+        World.IsEmailDown = false;
+        await _app.Pipeline.DigestAsync(Ct);
+
+        AssertInOrder(Assert.Single(World.Emails).Content.Text, "SPORT", "Hokej", "Fotbal", "EKONOMIKA", "Rozpočet");
+    }
+
+    [Fact]
+    public async Task Event_stored_twice_in_a_digest_is_sent_once()
+    {
+        World.Publish("ct24", "Povodně", 0, 8);
+        await _app.Pipeline.CollectAsync(Ct);
+        await AddProfileAsync();
+        World.Now = World.Now.AddHours(2);
+        // Merging two events of one digest leaves the same id in it twice.
+        await _app.ChangeAsync(db => db.Digests.Add(new Digest
+        {
+            ProfileId = db.Profiles.Single().Id,
+            Date = new DateOnly(2027, 1, 4),
+            CreatedAt = World.Now,
+            ClusterIds = [db.Clusters.Single().Id, db.Clusters.Single().Id],
+        }));
+
+        await _app.Pipeline.DigestAsync(Ct);
+
+        var text = Assert.Single(World.Emails).Content.Text;
+        Assert.Equal(2, text.Split("Věcně: Povodně").Length);
+    }
+
     [Fact]
     public async Task Unsent_digest_is_sent_when_email_works_again()
     {

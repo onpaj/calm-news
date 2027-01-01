@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Linq.Expressions;
 using CalmNews.Core.Profiles;
 using CalmNews.Infrastructure.Data;
@@ -5,11 +6,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CalmNews.Infrastructure.Pipeline;
 
-public record EventFilter(DateTimeOffset From, DateTimeOffset To, Thresholds Thresholds, string? Category = null, string? Text = null, Guid? HideReadBy = null);
+/// <param name="TopicLevels">The reader's level of each topic, which decides with the thresholds what is listed and in what order.</param>
+public record EventFilter(
+    DateTimeOffset From, DateTimeOffset To, Thresholds Thresholds, string? Category = null, string? Text = null, Guid? HideReadBy = null,
+    IReadOnlyDictionary<string, int>? TopicLevels = null);
 
 /// <summary>Events as readers see them. The web, the e-mail, RSS and MCP all ask here, so they agree with each other.</summary>
-public class EventQuery(CalmDbContext db)
+public class EventQuery(CalmDbContext db, TopicStore topics)
 {
+    /// <summary>Events that pass the filter, ordered by <see cref="TopicPreferences.Rank"/>, the latest first among equals.</summary>
     public async Task<IReadOnlyList<Cluster>> FindAsync(EventFilter filter, int limit, CancellationToken ct)
     {
         var (from, to) = (filter.From.ToUniversalTime(), filter.To.ToUniversalTime());
@@ -28,23 +33,37 @@ public class EventQuery(CalmDbContext db)
             query = query.Where(c => !read.Any(r => r.Id == c.Id));
         }
 
-        // Thresholds depend on the main category of each event, which is simpler to judge here than in SQL.
-        var events = await query.OrderByDescending(c => c.Significance).ThenByDescending(c => c.LastArticleAt).Select(Listed).ToListAsync(ct);
+        // Thresholds and the order depend on the main category and the topics of each event, which is simpler to judge here than in SQL.
+        var events = await query.Select(Listed).ToListAsync(ct);
+        var levels = await TopicLevelsAsync(events, filter.TopicLevels, ct);
         return [.. events
-            .Where(c => filter.Thresholds.Accepts(new EventFacts(c.Significance!.Value, c.Sensationalism, c.Negativity, c.Categories)))
-            .Where(c => filter.Category is null || MainCategory(c) == filter.Category)
+            .Select(c => (Event: c, Level: levels.GetValueOrDefault(c.Id)))
+            .Where(x => filter.Thresholds.Accepts(
+                new EventFacts(x.Event.Significance!.Value, x.Event.Sensationalism, x.Event.Negativity, x.Event.Categories, x.Level)))
+            .Where(x => filter.Category is null || MainCategory(x.Event) == filter.Category)
+            .OrderByDescending(x => TopicPreferences.Rank(x.Event.Significance!.Value, x.Level))
+            .ThenByDescending(x => x.Event.LastArticleAt)
+            .Select(x => x.Event)
             .Take(limit)];
+    }
+
+    /// <summary>Topic level of each event. Events without keywords are missing, and so are all of them when the reader has taught nothing.</summary>
+    private async Task<IReadOnlyDictionary<long, double>> TopicLevelsAsync(
+        IReadOnlyCollection<Cluster> events, IReadOnlyDictionary<string, int>? levels, CancellationToken ct)
+    {
+        if (levels is not { Count: > 0 }) return FrozenDictionary<long, double>.Empty;
+        var keywords = await topics.KeywordsAsync([.. events.Select(c => c.Id)], ct);
+        return keywords.ToDictionary(k => k.Key, k => TopicPreferences.Level(k.Value.Select(x => x.Keyword), levels));
     }
 
     /// <summary>Events that pass the filter and are not in <paramref name="excluded"/>, as sections in the reader's order.</summary>
     public async Task<IReadOnlyList<CategorySection<Cluster>>> FindSectionsAsync(EventFilter filter, IReadOnlySet<long> excluded, CancellationToken ct) =>
         Sections((await FindAsync(filter, int.MaxValue, ct)).Where(c => !excluded.Contains(c.Id)), filter.Thresholds.CategoryOrder);
 
-    /// <summary>Groups events already chosen, for example those of a stored digest.</summary>
+    /// <summary>Groups events already chosen, for example those of a stored digest. They keep the order they are given in.</summary>
     public static IReadOnlyList<CategorySection<Cluster>> Sections(
         IEnumerable<Cluster> events, IReadOnlyList<string> order, int perCategory = CategorySections.MaxPerCategory) =>
-        CategorySections.Group(
-            events.OrderByDescending(c => c.Significance).ThenByDescending(c => c.LastArticleAt), MainCategory, order, perCategory);
+        CategorySections.Group(events, MainCategory, order, perCategory);
 
     public async Task<IReadOnlySet<long>> ReadIdsAsync(Guid profileId, IReadOnlyCollection<long> clusterIds, CancellationToken ct) =>
         (await ReadBy(profileId).Where(c => clusterIds.Contains(c.Id)).Select(c => c.Id).ToListAsync(ct)).ToHashSet();
@@ -73,8 +92,12 @@ public class EventQuery(CalmDbContext db)
     public static string MainCategory(Cluster cluster) =>
         cluster.Categories.Count == 0 ? "" : cluster.Categories.MaxBy(c => c.Value).Key;
 
-    public async Task<IReadOnlyList<Cluster>> ByIdsAsync(IReadOnlyCollection<long> ids, CancellationToken ct) =>
-        [.. (await db.Clusters.AsNoTracking().Where(c => ids.Contains(c.Id)).ToListAsync(ct)).OrderByDescending(c => c.Significance)];
+    /// <summary>Events in the order of <paramref name="ids"/>, each once. Those that no longer exist are left out.</summary>
+    public async Task<IReadOnlyList<Cluster>> ByIdsAsync(IReadOnlyCollection<long> ids, CancellationToken ct)
+    {
+        var events = await db.Clusters.AsNoTracking().Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
+        return [.. ids.Distinct().Where(events.ContainsKey).Select(id => events[id])];
+    }
 
     private static string Escape(string text) => text.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
 }

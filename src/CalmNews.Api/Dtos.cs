@@ -40,15 +40,19 @@ public class EventSummaryDto
     }
 }
 
-/// <summary>Apart from the summary, which MCP also returns and where read marks play no part.</summary>
+/// <summary>Apart from the summary, which MCP also returns and where read marks and actions on topics play no part.</summary>
 public class ListedEventDto : EventSummaryDto
 {
     public bool IsRead { get; set; }
 
-    public static ListedEventDto From(Cluster c, bool isRead)
+    /// <summary>The keywords that "more" or "less" of this event would move.</summary>
+    public List<string> Topics { get; set; } = [];
+
+    public static ListedEventDto From(Cluster c, bool isRead, IEnumerable<EventKeyword> keywords)
     {
         var dto = Fill(new ListedEventDto(), c);
         dto.IsRead = isRead;
+        dto.Topics = [.. TopicPreferences.Topics(keywords)];
         return dto;
     }
 }

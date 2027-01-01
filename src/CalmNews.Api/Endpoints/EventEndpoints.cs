@@ -28,7 +28,7 @@ public static class EventEndpoints
     }
 
     private static async Task<IResult> ListAsync(
-        HttpContext http, EventQuery query, TimeProvider time, DateTimeOffset? from, DateTimeOffset? to, string? category,
+        HttpContext http, EventQuery query, TopicStore topics, TimeProvider time, DateTimeOffset? from, DateTimeOffset? to, string? category,
         double? minSignificance, double? maxSensationalism, string? q, int? limit, bool? includeRead, CancellationToken ct)
     {
         if (category is not null && !TriageCategories.All.Contains(category)) return Results.BadRequest("Neznámá kategorie.");
@@ -45,12 +45,14 @@ public static class EventEndpoints
         };
         // Someone searching wants to find an event again, read or not.
         var hideRead = includeRead != true && string.IsNullOrWhiteSpace(q);
-        var filter = new EventFilter(start, end, thresholds, category, q, hideRead ? profile.Id : null);
+        var filter = new EventFilter(start, end, thresholds, category, q, hideRead ? profile.Id : null, await topics.LevelsAsync(profile.Id, ct));
         var found = category is null && string.IsNullOrWhiteSpace(q)
             ? await OverviewAsync(query, filter, limit, ct)
             : await query.FindAsync(filter, Math.Clamp(limit ?? DefaultEvents, 1, MaxEvents), ct);
-        var read = hideRead ? FrozenSet<long>.Empty : await query.ReadIdsAsync(profile.Id, [.. found.Select(c => c.Id)], ct);
-        return Results.Ok(found.Select(c => ListedEventDto.From(c, read.Contains(c.Id))));
+        long[] ids = [.. found.Select(c => c.Id)];
+        var read = hideRead ? FrozenSet<long>.Empty : await query.ReadIdsAsync(profile.Id, ids, ct);
+        var keywords = await topics.KeywordsAsync(ids, ct);
+        return Results.Ok(found.Select(c => ListedEventDto.From(c, read.Contains(c.Id), keywords.GetValueOrDefault(c.Id, []))));
     }
 
     /// <summary>Section by section. Only a limit that was asked for shortens it: the sections are capped already.</summary>
