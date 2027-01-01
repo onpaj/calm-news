@@ -37,6 +37,23 @@ test('registers the service worker', async () => {
   expect(getHasUpdate()).toBe(false)
 })
 
+test('leaves the connection to the page until it has loaded', async () => {
+  const readyState = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive')
+  const register = await start()
+  expect(register).not.toHaveBeenCalled()
+  readyState.mockReturnValue('complete')
+  window.dispatchEvent(new Event('load'))
+  expect(register).toHaveBeenCalledTimes(1)
+})
+
+test('stopping before the page has loaded prevents the registration', async () => {
+  vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive')
+  const register = await start()
+  stop()
+  window.dispatchEvent(new Event('load'))
+  expect(register).not.toHaveBeenCalled()
+})
+
 test('the first installation is not an update', async () => {
   registration.active = null
   await start()

@@ -42,18 +42,25 @@ const follow = (found: ServiceWorkerRegistration, signal: AbortSignal) => {
   signal.addEventListener('abort', () => clearInterval(timer))
 }
 
+const register = (signal: AbortSignal) => {
+  navigator.serviceWorker.register(WORKER_URL).then(
+    (found) => {
+      if (!signal.aborted) follow(found, signal)
+    },
+    () => {
+      // Refused by the browser, for example in a private window; the app works without it.
+    },
+  )
+}
+
 export function startUpdates(reload = () => window.location.reload()): () => void {
   const listening = new AbortController()
+  const { signal } = listening
   reloadPage = reload
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register(WORKER_URL).then(
-      (found) => {
-        if (!listening.signal.aborted) follow(found, listening.signal)
-      },
-      () => {
-        // Refused by the browser, for example in a private window; the app works without it.
-      },
-    )
+    // The first registration downloads the whole app, which would slow down the page being loaded.
+    if (document.readyState === 'complete') register(signal)
+    else window.addEventListener('load', () => register(signal), { once: true, signal })
   }
   return () => {
     listening.abort()
