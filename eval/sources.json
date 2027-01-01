@@ -1,6 +1,6 @@
 [
   {"name": "ČT24", "feed_url": "https://ct24.ceskatelevize.cz/rss", "language": "cs", "weight": 1.0},
-  {"name": "iROZHLAS", "feed_url": "https://www.irozhlas.cz/rss/irozhlas", "language": "cs", "weight": 1.0},
+  {"name": "iROZHLAS", "feed_url": "https://www.irozhlas.cz/rss/irozhlas", "language": "cs", "weight": 1.0, "has_tiny_images": true},
   {"name": "Seznam Zprávy", "feed_url": "https://www.seznamzpravy.cz/rss", "language": "cs", "weight": 1.0},
   {"name": "Novinky.cz", "feed_url": "https://www.novinky.cz/rss", "language": "cs", "weight": 1.0},
   {"name": "iDNES.cz", "feed_url": "https://servis.idnes.cz/rss.aspx?c=zpravodaj", "language": "cs", "weight": 1.0},
@@ -13,6 +13,6 @@
   {"name": "Forum24", "feed_url": "https://www.forum24.cz/feed", "language": "cs", "weight": 1.0},
   {"name": "Echo24", "feed_url": "https://echo24.cz/rss/s/homepage", "language": "cs", "weight": 1.0},
   {"name": "Respekt", "feed_url": "https://www.respekt.cz/api/rss", "language": "cs", "weight": 1.0},
-  {"name": "BBC World", "feed_url": "https://feeds.bbci.co.uk/news/world/rss.xml", "language": "en", "weight": 1.0},
+  {"name": "BBC World", "feed_url": "https://feeds.bbci.co.uk/news/world/rss.xml", "language": "en", "weight": 1.0, "has_tiny_images": true},
   {"name": "The Guardian World", "feed_url": "https://www.theguardian.com/world/rss", "language": "en", "weight": 1.0}
 ]
