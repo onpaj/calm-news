@@ -56,3 +56,6 @@ export const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).hostnam
 
 /** Links come from models and feeds, so anything but http(s) is not offered for clicking. */
 export const isWebLink = (url: string) => /^https?:\/\//i.test(url)
+
+/** What the button that changes the read mark offers. */
+export const readLabel = (isRead: boolean) => (isRead ? 'Vrátit mezi nepřečtené' : 'Přečteno')

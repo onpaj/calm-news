@@ -110,7 +110,7 @@ export function Overview() {
           Zobrazit přečtené
         </label>
       </form>
-      {read.hasFailed && (
+      {read.failedId !== undefined && (
         <p role="alert" className="mt-6 text-rust">
           Nepodařilo se to uložit. Zkus to znovu.
         </p>
@@ -136,7 +136,8 @@ export function Overview() {
   )
 }
 
-function EventList({ events, isFiltered, hasLoaded, endRef, ...rowProps }: EventListProps) {
+function EventList({ events, isFiltered, hasLoaded, endRef, ...listProps }: EventListProps) {
+  const rowProps = { ...listProps, order: events.map((event) => event.id) }
   if (events.length === 0) {
     const unfiltered = hasLoaded ? 'Všechno přečteno. Hezký den.' : 'Za posledních 24 hodin se nestalo nic nového, co by prošlo tvým nastavením.'
     return (
@@ -183,7 +184,7 @@ const sections = (events: EventSummary[]): Section[] =>
       : [...done, { category, start: index, events: [event] }]
   }, [])
 
-type RowProps = Pick<EventListProps, 'onToggleRead' | 'onOpen' | 'isRestored'>
+type RowProps = Pick<EventListProps, 'onToggleRead' | 'onOpen' | 'isRestored'> & { order: readonly number[] }
 
 function CategorySection({ category, start, events, ...rowProps }: Section & RowProps) {
   const titleId = useId()
@@ -208,13 +209,13 @@ interface EventRowProps extends RowProps {
   isInSection: boolean
 }
 
-function EventRow({ event, index, isInSection, isRestored, onToggleRead, onOpen }: EventRowProps) {
+function EventRow({ event, index, isInSection, order, isRestored, onToggleRead, onOpen }: EventRowProps) {
   return (
     <li
       className={isRestored ? undefined : 'rise'}
       style={{ animationDelay: isRestored ? undefined : `${index * STAGGER_MS}ms`, viewTransitionName: `event-${event.id}` }}
     >
-      <EventItem event={event} isInSection={isInSection} onToggleRead={() => onToggleRead(event)} onOpen={onOpen} />
+      <EventItem event={event} isInSection={isInSection} order={order} onToggleRead={() => onToggleRead(event)} onOpen={onOpen} />
     </li>
   )
 }

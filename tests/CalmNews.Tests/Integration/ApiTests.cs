@@ -326,6 +326,22 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Mcp_leaves_the_read_mark_out_of_an_event()
+    {
+        await PublishAsync();
+        var (reader, key) = await ReaderAsync();
+        var id = await FirstEventIdAsync(reader);
+        await MarkAsync(reader, id);
+        var client = _app.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", key);
+
+        var (_, answer) = await McpAsync(client, "tools/call", new { name = "get_event", arguments = new { id } });
+
+        Assert.Contains("Povodn", answer);
+        Assert.DoesNotContain("isRead", answer);
+    }
+
+    [Fact]
     public async Task Event_without_a_photo_says_so()
     {
         await PublishAsync();
@@ -497,6 +513,25 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
 
         await MarkAsync(client, id, "confirmed");
         Assert.Empty((await GetAsync(client, "/api/events"))!.AsArray());
+    }
+
+    [Fact]
+    public async Task Detail_says_whether_this_reader_has_read_the_event_with_its_current_label()
+    {
+        await PublishAsync();
+        var (reader, _) = await ReaderAsync();
+        var (other, _) = await ReaderAsync();
+        var id = await FirstEventIdAsync(reader);
+        async Task<bool> IsReadAsync(HttpClient client) => (bool)(await GetAsync(client, $"/api/events/{id}"))!["isRead"]!;
+        Assert.False(await IsReadAsync(reader));
+
+        await MarkAsync(reader, id);
+
+        Assert.True(await IsReadAsync(reader));
+        Assert.False(await IsReadAsync(other));
+
+        await _app.Pipeline.ReviewAsync(Ct);   // the event becomes "confirmed"
+        Assert.False(await IsReadAsync(reader));
     }
 
     [Fact]

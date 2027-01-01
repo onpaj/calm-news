@@ -27,6 +27,12 @@ export function forgetOverview(): void {
   remembered = undefined
 }
 
+/** Keeps the remembered list in step with a mark made in the detail. */
+export function markInOverview(id: number, isRead: boolean): void {
+  if (!remembered) return
+  remembered = { ...remembered, events: remembered.events.map((event) => (event.id === id ? { ...event, isRead } : event)) }
+}
+
 /** Distance from the top of the page, however far it is scrolled. */
 export function pageTop(element: Element | null): number {
   return element ? element.getBoundingClientRect().top + window.scrollY : 0

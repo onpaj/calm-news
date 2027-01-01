@@ -1,13 +1,15 @@
-import type { MouseEvent, ReactNode } from 'react'
+import { useMemo, type MouseEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api, ApiError, type EventDetail } from '../api'
+import { DetailActions } from '../components/DetailActions'
 import { ExternalLink } from '../components/ExternalLink'
 import { Loading, Problem } from '../components/Layout'
 import { Moon, VerdictLabel } from '../components/Moon'
 import { DetailPhoto } from '../components/Photo'
 import { CATEGORIES, CLAIMS, hostOf, shortTime, sourceCount, VERDICTS } from '../labels'
-import { isPlainClick } from '../overviewMemory'
+import { isPlainClick, markInOverview } from '../overviewMemory'
 import { useLoad } from '../useLoad'
+import { useReadToggles } from '../useReadToggles'
 
 const NOT_FOUND = 404
 const NOTABLE_HYPE = 5
@@ -15,12 +17,15 @@ const NOTABLE_HYPE = 5
 export function Detail() {
   const { id = '' } = useParams()
   const { data, error } = useLoad(id, () => api.event(id))
+  const list = useMemo(() => data && [data], [data])
+  // Here rather than in Event, so that a refusal is still announced after stepping to another event.
+  const read = useReadToggles(list, markInOverview)
   if (error?.status === NOT_FOUND) return <Problem error={new ApiError(NOT_FOUND, 'Tahle událost už v přehledu není. Starší události se po 30 dnech mažou.')} />
   if (error) return <Problem error={error} />
-  return data ? <Event event={data} /> : <Loading />
+  return data ? <Event event={{ ...data, isRead: read.apply(data).isRead }} read={read} /> : <Loading />
 }
 
-function Event({ event }: { event: EventDetail }) {
+function Event({ event, read }: { event: EventDetail; read: ReturnType<typeof useReadToggles> }) {
   const { review } = event
   const location = useLocation()
   const navigate = useNavigate()
@@ -86,6 +91,7 @@ function Event({ event }: { event: EventDetail }) {
         </ul>
       </Section>
       {review && <p className="mt-10 text-sm text-slate">Shrnutí a ověření napsal jazykový model {shortTime(review.createdAt)}. Může se mýlit, proto jsou u tvrzení odkazy.</p>}
+      <DetailActions event={event} failedId={read.failedId} onToggleRead={() => read.toggle(event)} onStep={read.dismissFailure} />
     </article>
   )
 }

@@ -25,7 +25,8 @@ overview should show only what is left.
 
 - Opening the detail does not mark an event as read. Only the swipe or the button does.
 - The e-mail digest, RSS and the MCP tools ignore read state and stay as they are.
-- No "mark all as read", no undo toast, no read marker on the detail page.
+- No "mark all as read", no undo toast. (The detail page originally had no read
+  marker either; it got one later the same day, at the owner's request.)
 - No learning from what the reader marks as read.
 
 ## Anti-goals

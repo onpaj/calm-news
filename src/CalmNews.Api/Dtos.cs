@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using CalmNews.Core.Articles;
 using CalmNews.Core.Profiles;
 using CalmNews.Core.Review;
@@ -58,6 +59,9 @@ public class ListedEventDto : EventSummaryDto
 
 public class EventDetailDto : EventSummaryDto
 {
+    /// <summary>Only for a reader in the web app; left out of MCP, where read marks play no part.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IsRead { get; set; }
     public ReviewDto? Review { get; set; }
     public List<ArticleDto> Articles { get; set; } = [];
 
