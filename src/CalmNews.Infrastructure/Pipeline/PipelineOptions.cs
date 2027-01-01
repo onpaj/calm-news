@@ -16,6 +16,16 @@ public class PipelineOptions
     public int MaxReviewsPerDay { get; set; } = 10;
     public int MaxTriagesPerDay { get; set; } = 3_000;
 
+    /// <summary>Ceilings on calls made by the local worker, so that it leaves some of the subscription to its owner.</summary>
+    public int MaxLocalReviewsPerDay { get; set; } = 30;
+    public int MaxLocalTriagesPerDay { get; set; } = 3_000;
+
+    /// <summary>Whether the paid API may do what the local worker cannot.</summary>
+    public bool ApiFallback { get; set; } = true;
+
+    /// <summary>Without the fallback, articles waiting longer than this are worth a warning.</summary>
+    public int MaxWaitHours { get; set; } = 12;
+
     /// <summary>Older items in a feed are ignored; some feeds go back months.</summary>
     public int MaxArticleAgeHours { get; set; } = 48;
     public int RetentionDays { get; set; } = 30;

@@ -26,13 +26,15 @@ public static class ServiceRegistration
         // Scoped, because it remembers robots.txt and that should not last longer than one job.
         services.AddScoped<IFullTextClient>(_ => new FullTextClient(web));
         services.AddSingleton<ILlmClient>(new ClaudeClient(HttpClients.Anthropic(), config["Anthropic:ApiKey"] ?? ""));
+        services.AddSingleton(provider => new WorkerHub(
+            provider.GetRequiredService<TimeProvider>(), isEnabled: config["Worker:Key"] is { Length: > 0 }));
         services.AddSingleton(new EmbeddingClient(HttpClients.OpenAi(), config["OpenAI:ApiKey"] ?? ""));
         services.AddSingleton<IEmailSender>(config["Email:ConnectionString"] is { Length: > 0 } connection && config["Email:From"] is { Length: > 0 } from
             ? new AzureEmailSender(new EmailClient(connection), from)
             : new MissingEmailSender());
         services.AddSingleton(new DigestEmail((config["BaseUrl"] ?? "").TrimEnd('/')));
 
-        services.AddScoped<UsageLog>().AddScoped<ClusterStore>().AddScoped<EventQuery>();
+        services.AddScoped<UsageLog>().AddScoped<LlmRouter>().AddScoped<ClusterStore>().AddScoped<EventQuery>();
         services.AddScoped<IngestStep>().AddScoped<EmbedStep>().AddScoped<ClusterStep>().AddScoped<TriageStep>()
             .AddScoped<MergeStep>().AddScoped<ReviewStep>().AddScoped<DigestStep>().AddScoped<RetentionStep>();
         return services.AddSingleton<PipelineRunner>();

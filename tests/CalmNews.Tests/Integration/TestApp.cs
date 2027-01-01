@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -11,6 +12,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Testcontainers.PostgreSql;
 
 [assembly: AssemblyFixture(typeof(CalmNews.Tests.Integration.Postgres))]
@@ -34,11 +36,15 @@ public sealed class Postgres : IAsyncLifetime
 }
 
 /// <summary>The real application and database. Only the outside world is replaced: feeds, models, e-mail and the clock.</summary>
-public sealed class TestApp(Postgres postgres) : WebApplicationFactory<Program>
+/// <param name="settings">Applied over the defaults below.</param>
+public sealed class TestApp(Postgres postgres, IReadOnlyDictionary<string, string>? settings = null) : WebApplicationFactory<Program>
 {
     public const string AdminKey = "test-admin-key";
 
+    private readonly LogCapture _logs = new();
+
     public World World { get; } = new();
+    public IReadOnlyCollection<LogEntry> Logs => _logs.Entries;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -47,8 +53,10 @@ public sealed class TestApp(Postgres postgres) : WebApplicationFactory<Program>
         builder.UseSetting("Admin:Key", AdminKey);
         builder.UseSetting("BaseUrl", "https://calm.test");
         builder.UseSetting("Pipeline:MaxReviewsPerDay", "3");
+        foreach (var (name, value) in settings ?? new Dictionary<string, string>()) builder.UseSetting(name, value);
         builder.ConfigureTestServices(services =>
         {
+            services.AddSingleton<ILoggerProvider>(_logs);
             services.AddSingleton<TimeProvider>(World);
             services.AddSingleton<ILlmClient>(World);
             services.AddSingleton<IEmailSender>(World);
@@ -71,6 +79,29 @@ public sealed class TestApp(Postgres postgres) : WebApplicationFactory<Program>
         change(db);
         return db.SaveChangesAsync();
     });
+}
+
+/// <param name="Event">Name of the event, or null when the entry has none.</param>
+public sealed record LogEntry(LogLevel Level, string? Event, string Message);
+
+internal sealed class LogCapture : ILoggerProvider, ILogger
+{
+    private readonly ConcurrentQueue<LogEntry> _entries = new();
+
+    public IReadOnlyCollection<LogEntry> Entries => _entries;
+
+    public ILogger CreateLogger(string categoryName) => this;
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+        _entries.Enqueue(new LogEntry(logLevel, eventId.Name, formatter(state, exception)));
+
+    public void Dispose()
+    {
+    }
 }
 
 public sealed class World : TimeProvider, ILlmClient, IEmailSender, IFullTextClient
@@ -114,10 +145,18 @@ public sealed class World : TimeProvider, ILlmClient, IEmailSender, IFullTextCli
     public Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken ct)
     {
         if (IsLlmDown || FailsFor is { } title && request.User.Contains(title, StringComparison.Ordinal)) throw new LlmException("down", LlmUsage.Zero, null, IsFailureFree);
-        var isReview = request.MaxSearches > 0;
-        lock (_lock) (isReview ? Reviews : Triages).Add(request);
-        return Task.FromResult(new LlmResponse("end_turn", isReview ? ReviewReply() : TriageReply(request), new LlmUsage(100, 10, isReview ? 2 : 0), ["https://urad.test/tz"]));
+        lock (_lock) (IsReview(request) ? Reviews : Triages).Add(request);
+        return Task.FromResult(Answer(request));
     }
+
+    /// <summary>What a model would say, without counting as a call to the API.</summary>
+    public LlmResponse Answer(LlmRequest request)
+    {
+        var isReview = IsReview(request);
+        return new LlmResponse("end_turn", isReview ? ReviewReply() : TriageReply(request), new LlmUsage(100, 10, isReview ? 2 : 0), ["https://urad.test/tz"]);
+    }
+
+    private static bool IsReview(LlmRequest request) => request.MaxSearches > 0;
 
     private string ReviewReply()
     {

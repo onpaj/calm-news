@@ -9,9 +9,11 @@ public static class Stages
     public const string Embedding = "embedding";
     public const string Triage = "triage";
     public const string Review = "review";
+    public const string LocalTriage = "triage-local";
+    public const string LocalReview = "review-local";
 }
 
-/// <summary>Daily totals of paid calls; the daily ceilings are read from here.</summary>
+/// <summary>Daily totals of calls by stage; the daily ceilings are read from here.</summary>
 public class UsageLog(CalmDbContext db, TimeProvider time)
 {
     private DateOnly Today => DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);

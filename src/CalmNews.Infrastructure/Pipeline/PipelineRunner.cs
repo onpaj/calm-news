@@ -2,6 +2,7 @@ using CalmNews.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace CalmNews.Infrastructure.Pipeline;
 
@@ -9,7 +10,8 @@ namespace CalmNews.Infrastructure.Pipeline;
 /// Runs the steps. They communicate only through article states in the database, so a failed step is logged,
 /// the following ones work on what is ready, and the next run picks up the rest.
 /// </summary>
-public class PipelineRunner(IServiceScopeFactory scopes, TimeProvider time, ILogger<PipelineRunner> logger)
+public class PipelineRunner(
+    IServiceScopeFactory scopes, TimeProvider time, IOptions<PipelineOptions> options, ILogger<PipelineRunner> logger)
 {
     private const int MaxRounds = 10;
     private const long LockKey = 0x63616C6D;
@@ -22,6 +24,7 @@ public class PipelineRunner(IServiceScopeFactory scopes, TimeProvider time, ILog
         await PlaceAndScoreAsync(ct);
         await StepAsync<MergeStep>((step, c) => step.RunAsync(c), ct);
         await CheckSilenceAsync(ct);
+        await CheckWaitingAsync(ct);
     }, ct);
 
     public Task ReviewAsync(CancellationToken ct) => LockedAsync(() => StepAsync<ReviewStep>((step, c) => step.RunAsync(c), ct), ct);
@@ -63,6 +66,22 @@ public class PipelineRunner(IServiceScopeFactory scopes, TimeProvider time, ILog
         if (last is null || time.GetUtcNow() - last > SilenceLimit)
         {
             logger.LogWarning(PipelineEvents.NoNewArticles, "No new article since {Last}", last);
+        }
+    }
+
+    /// <summary>
+    /// Without the fallback, work waits for the worker in silence, so a forgotten worker has to show up somewhere.
+    /// Only articles are measured: reviews also wait for ordinary reasons.
+    /// </summary>
+    private async Task CheckWaitingAsync(CancellationToken ct)
+    {
+        if (options.Value.ApiFallback) return;
+        await using var scope = scopes.CreateAsyncScope();
+        var oldest = await scope.ServiceProvider.GetRequiredService<CalmDbContext>().Articles
+            .Where(a => a.Status == ArticleStatus.Clustered).MinAsync(a => (DateTimeOffset?)a.FetchedAt, ct);
+        if (time.GetUtcNow() - oldest > TimeSpan.FromHours(options.Value.MaxWaitHours))
+        {
+            logger.LogWarning(PipelineEvents.WorkerMissing, "Articles have been waiting for the local worker since {Oldest}", oldest);
         }
     }
 

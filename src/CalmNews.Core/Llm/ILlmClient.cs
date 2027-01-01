@@ -39,4 +39,8 @@ public record ModelSettings(string Model, string Effort);
 /// <param name="IsFree">Nothing was billed, so the call does not count towards daily limits.</param>
 /// <param name="IsLocal">Done, or refused, by the worker without touching the paid API.</param>
 public record LlmOutcome<T>(
-    T? Value, string? Error, LlmUsage Usage, bool IsApiFailure = false, bool IsFree = false, bool IsLocal = false) where T : class;
+    T? Value, string? Error, LlmUsage Usage, bool IsApiFailure = false, bool IsFree = false, bool IsLocal = false) where T : class
+{
+    /// <summary>The worker could not take the work and nobody else was allowed to. Says nothing about the input.</summary>
+    public bool IsRefusedByWorker => IsFree && IsLocal;
+}

@@ -9,49 +9,52 @@ using Microsoft.Extensions.Options;
 namespace CalmNews.Infrastructure.Pipeline;
 
 public class TriageStep(
-    CalmDbContext db, ILlmClient llm, ClusterStore clusters, UsageLog usage, TimeProvider time,
+    CalmDbContext db, LlmRouter router, ClusterStore clusters, TimeProvider time,
     IOptions<PipelineOptions> options, ILogger<TriageStep> logger)
 {
     private const int BatchSize = 8;
 
-    // Counted only when other articles pass, so an outage uses none of them up.
+    // Failures of the API count only when other articles pass, so an outage uses none of them up.
+    // The worker tells its own trouble from a failed article, so its failures always count.
     private const int MaxAttempts = 10;
     private readonly PipelineOptions _options = options.Value;
 
     /// <returns>How many articles were finished, successfully or not.</returns>
     public async Task<int> RunAsync(CancellationToken ct)
     {
-        var triager = new Triager(llm, _options.Triage);
         var finished = 0;
         var refused = new HashSet<long>();
         while (true)
         {
-            var left = _options.MaxTriagesPerDay - await usage.CallsTodayAsync(Stages.Triage, ct);
-            if (left <= 0)
+            var lane = await router.OpenAsync(Stages.Triage, BatchSize, ct);
+            if (lane.Client is null)
             {
-                logger.LogWarning(PipelineEvents.BudgetNearlySpent, "Daily triage limit {Limit} reached", _options.MaxTriagesPerDay);
+                LogClosed(lane);
                 return finished;
             }
 
             var batch = await db.Articles.Include(a => a.Source).Where(a => a.Status == ArticleStatus.Clustered && !refused.Contains(a.Id))
-                .OrderBy(a => a.PublishedAt).ThenBy(a => a.Id).Take(Math.Min(BatchSize, left)).ToListAsync(ct);
+                .OrderBy(a => a.PublishedAt).ThenBy(a => a.Id).Take(lane.Calls).ToListAsync(ct);
             if (batch.Count == 0) return finished;
 
+            var triager = new Triager(lane.Client, _options.Triage);
             var candidates = await CandidatesAsync(batch, ct);
             var outcomes = await Task.WhenAll(batch.Select(a => triager.TriageAsync(ToArticle(a), candidates[a.Id], ct)));
 
-            // The API is down, which says nothing about these articles: they wait for the next run.
-            if (outcomes.All(o => o.IsApiFailure))
-            {
-                logger.LogError(PipelineEvents.StepFailed, "Triage API is failing: {Error}", outcomes[0].Error);
-                foreach (var paid in outcomes.Where(o => !o.IsFree)) await usage.AddAsync(Stages.Triage, _options.TriageModel, paid.Usage, ct);
-                return finished;
-            }
+            var isOutage = outcomes.All(o => o.IsApiFailure);
+            if (isOutage) LogOutage(outcomes);
 
             // Saved one by one: the calls are paid for, so none of them may be lost to a problem with another.
             foreach (var (article, outcome) in batch.Zip(outcomes))
             {
-                if (!outcome.IsFree) await usage.AddAsync(Stages.Triage, _options.TriageModel, outcome.Usage, ct);
+                await router.RecordAsync(Stages.Triage, _options.TriageModel, outcome, ct);
+
+                // Nobody could do the work, which says nothing about the article: it waits for the next run.
+                if (outcome.IsRefusedByWorker || (isOutage && !outcome.IsLocal))
+                {
+                    refused.Add(article.Id);
+                    continue;
+                }
 
                 // Together or not at all: a half-saved article would belong to no event and nothing would pick it up again.
                 await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -59,11 +62,25 @@ public class TriageStep(
                 else refused.Add(article.Id);
                 await transaction.CommitAsync(ct);
             }
+
+            if (isOutage) return finished;
         }
     }
 
     public static Article ToArticle(ArticleEntity a) =>
         new(a.UrlCanonical, a.Source.Name, a.Title, a.Perex, a.PublishedAt, a.RssCategories);
+
+    private void LogClosed(LlmLane lane)
+    {
+        if (lane.IsBudgetSpent) logger.LogWarning(PipelineEvents.BudgetNearlySpent, "Daily triage limit {Limit} reached", _options.MaxTriagesPerDay);
+        else logger.LogInformation("Triage waits for the local worker");
+    }
+
+    private void LogOutage(IReadOnlyList<LlmOutcome<TriageScore>> outcomes)
+    {
+        if (outcomes.FirstOrDefault(o => !o.IsLocal) is { } broken) logger.LogError(PipelineEvents.StepFailed, "Triage API is failing: {Error}", broken.Error);
+        else logger.LogWarning("Triage by the local worker is failing: {Error}", outcomes[0].Error);
+    }
 
     private async Task<Dictionary<long, IReadOnlyList<ClusterCandidate>>> CandidatesAsync(
         IReadOnlyList<ArticleEntity> batch, CancellationToken ct)
