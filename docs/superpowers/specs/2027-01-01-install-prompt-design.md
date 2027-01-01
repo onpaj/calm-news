@@ -92,7 +92,8 @@ dialog nor the line is shown, so that they cannot nag; Nastavení still works.
 
 - Unit: Android, iPhone, desktop, already installed, dismissed dialog, hidden line, no storage,
   filtered results, failed overview.
-- End to end: the existing reader test on the mobile profile must still pass with the dialog in play.
+- End to end: a test of its own covers the dialog, the line and Nastavení on iPhone, and the dialog on
+  Android. The existing reader test ignores the browser's install event, whose timing is not predictable.
 - By hand: the real system dialog on an Android phone, and the instruction on an iPhone.
 
 ## Left to the builder
