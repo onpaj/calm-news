@@ -78,14 +78,27 @@ public class ClaudeClientTests
     }
 
     [Fact]
+    public async Task Error_after_a_paused_turn_keeps_what_was_already_spent()
+    {
+        var http = new StubHttp(
+            (HttpStatusCode.OK, Reply("pause_turn", "[]", searches: 2)),
+            (HttpStatusCode.InternalServerError, "x"));
+
+        var error = await Assert.ThrowsAsync<LlmException>(
+            () => Client(http).CompleteAsync(Request, TestContext.Current.CancellationToken));
+
+        Assert.Equal(new LlmUsage(11, 5, 2), error.Usage);
+    }
+
+    [Fact]
     public async Task Http_error_carries_status_and_api_message()
     {
         var http = new StubHttp((HttpStatusCode.BadRequest, """{"error":{"type":"invalid_request_error","message":"bad schema"}}"""));
 
-        var error = await Assert.ThrowsAsync<HttpRequestException>(
+        var error = await Assert.ThrowsAsync<LlmException>(
             () => Client(http).CompleteAsync(Request, TestContext.Current.CancellationToken));
 
-        Assert.Equal(HttpStatusCode.BadRequest, error.StatusCode);
+        Assert.Contains("400", error.Message);
         Assert.Contains("bad schema", error.Message);
     }
 }

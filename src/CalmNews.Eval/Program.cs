@@ -3,6 +3,7 @@ using CalmNews.Core;
 using CalmNews.Core.Llm;
 using CalmNews.Eval;
 using CalmNews.Infrastructure.Feeds;
+using Polly;
 
 const string TriageModel = "claude-haiku-5-5";
 const string ReviewModel = "claude-opus-5-6";
@@ -46,7 +47,7 @@ try
 {
     return await root.Parse(args).InvokeAsync(new InvocationConfiguration { EnableDefaultExceptionHandler = false });
 }
-catch (Exception e) when (e is UserException or HttpRequestException)
+catch (Exception e) when (e is UserException or HttpRequestException or ExecutionRejectedException)
 {
     Console.Error.WriteLine(e.Message);
     return 1;

@@ -14,6 +14,9 @@ public class Commands(Workspace workspace, TextWriter output)
 {
     private const int ParallelTriages = 8;
     private const int ParallelReviews = 3;
+    private const int MaxFailuresInRow = 5;
+    private const int EventIdLength = 10;
+    private const double MinScoredShare = 0.9;
     private static readonly TimeSpan FetchInterval = TimeSpan.FromMinutes(15);
 
     /// <summary>Feeds hold only the last few hours, so a whole day needs repeated fetching.</summary>
@@ -56,11 +59,12 @@ public class Commands(Workspace workspace, TextWriter output)
         var triager = new Triager(llm, settings);
         var log = new ResultLog<TriageRecord>(path);
 
-        await Parallel.ForEachAsync(articles, Parallelism(ParallelTriages, ct), async (article, token) =>
+        await RunAllAsync(articles, ParallelTriages, async (article, token) =>
         {
             var outcome = await triager.TriageAsync(article, token);
             log.Append(new TriageRecord(article.Url, outcome.Value, outcome.Error, outcome.Usage));
-        });
+            return outcome.IsApiFailure ? outcome.Error : null;
+        }, ct);
 
         var run = TriageRun.Load(path);
         WriteSummary(path, run.Scores.Count, run.Errors, run.Name, run.Usage);
@@ -83,11 +87,12 @@ public class Commands(Workspace workspace, TextWriter output)
         var log = new ResultLog<ReviewRecord>(path);
         var pending = events.Where(e => e.Urls.Count > 0 && !done.ContainsKey(e.EventId));
 
-        await Parallel.ForEachAsync(pending, Parallelism(ParallelReviews, ct), async (item, token) =>
+        await RunAllAsync(pending, ParallelReviews, async (item, token) =>
         {
             var outcome = await reviewer.ReviewAsync([.. item.Urls.Select(url => articles[url])], token);
             log.Append(new ReviewRecord(item.EventId, outcome.Value, outcome.Error, outcome.Usage));
-        });
+            return outcome.IsApiFailure ? outcome.Error : null;
+        }, ct);
 
         var run = ReviewRun.Load(path);
         WriteSummary(path, run.Reviews.Count, run.Errors, run.Name, run.Usage);
@@ -123,16 +128,23 @@ public class Commands(Workspace workspace, TextWriter output)
         var scores = TriageRun.Load(path).Scores;
         if (scores.Count == 0) throw new UserException($"Chybí skóre v {path}. Nejdřív spusť triage.");
 
-        var rows = Clusterer.Cluster(workspace.ReadEmbeddedArticles(), threshold)
+        var articles = workspace.ReadEmbeddedArticles();
+        var scored = articles.Count(a => scores.ContainsKey(a.Article.Url));
+        if (scored < articles.Count * MinScoredShare)
+        {
+            throw new UserException($"Skóre má jen {scored} z {articles.Count} článků, výběr událostí by byl náhodný. Dokonči triage.");
+        }
+
+        var rows = Clusterer.Cluster(articles, threshold)
             .Select(cluster => (Cluster: cluster, Scored: cluster.Where(a => scores.ContainsKey(a.Url)).ToList()))
             .Where(x => x.Scored.Count > 0)
             .Select(x => (x.Cluster, Top: x.Scored.MaxBy(a => scores[a.Url].Significance)!, Significance: EventSignificance.Calculate(
                 [.. x.Scored.Select(a => (scores[a.Url].Significance, sourceWeights.GetValueOrDefault(a.Source, 1), a.Source))])))
             .OrderByDescending(x => x.Significance)
             .Take(count)
-            .Select((x, index) => new EventRow
+            .Select(x => new EventRow
             {
-                EventId = $"e{index + 1:00}",
+                EventId = EventId(x.Cluster),
                 Title = scores[x.Top.Url].NeutralTitle,
                 Significance = $"{x.Significance:0.0}",
                 Sources = string.Join(", ", x.Cluster.Select(a => a.Source).Distinct()),
@@ -191,6 +203,38 @@ public class Commands(Workspace workspace, TextWriter output)
         output.WriteLine($"Hotovo {done}, selhalo {errors.Count}. Vstup {usage.InputTokens}, výstup {usage.OutputTokens} tokenů, hledání {usage.Searches}, {cost}. {path}");
     }
 
-    private static ParallelOptions Parallelism(int degree, CancellationToken ct) =>
-        new() { MaxDegreeOfParallelism = degree, CancellationToken = ct };
+    /// <summary>
+    /// A failed item does not stop the others. When the API keeps failing, no new calls are started,
+    /// but those in flight finish and are logged, because they are already paid for.
+    /// </summary>
+    /// <param name="run">Returns the error if the API could not be used, otherwise null.</param>
+    private static async Task RunAllAsync<T>(
+        IEnumerable<T> items, int parallelism, Func<T, CancellationToken, Task<string?>> run, CancellationToken ct)
+    {
+        var failuresInRow = 0;
+        string? lastError = null;
+        var options = new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = ct };
+        await Parallel.ForEachAsync(items, options, async (item, token) =>
+        {
+            if (Volatile.Read(ref failuresInRow) >= MaxFailuresInRow) return;
+            if (await run(item, token) is { } error)
+            {
+                lastError = error;
+                Interlocked.Increment(ref failuresInRow);
+            }
+            else if (Volatile.Read(ref failuresInRow) < MaxFailuresInRow)
+            {
+                Interlocked.Exchange(ref failuresInRow, 0);
+            }
+        });
+
+        if (failuresInRow >= MaxFailuresInRow)
+        {
+            throw new UserException($"Zastaveno, API opakovaně selhává: {lastError} Hotové výsledky zůstaly uložené.");
+        }
+    }
+
+    // Derived from the content: a regenerated sheet must not match reviews of different events.
+    private static string EventId(IEnumerable<Article> cluster) =>
+        "e" + StableHash.Of(string.Join('\n', cluster.Select(a => a.Url).Order(StringComparer.Ordinal)))[..EventIdLength];
 }

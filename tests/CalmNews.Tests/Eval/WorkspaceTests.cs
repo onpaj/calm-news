@@ -27,6 +27,41 @@ public sealed class WorkspaceTests : IDisposable
     }
 
     [Fact]
+    public void Line_cut_off_by_a_crash_is_dropped_and_the_log_stays_usable()
+    {
+        var path = Path.Combine(_dir, "embeddings.jsonl");
+        new ResultLog<EmbeddingRecord>(path).Append(new EmbeddingRecord("a", [1]));
+        File.AppendAllText(path, "{\"url\":\"b\",\"vec");
+
+        Assert.Equal(["a"], new ResultLog<EmbeddingRecord>(path).Read().Select(r => r.Url));
+        new ResultLog<EmbeddingRecord>(path).Append(new EmbeddingRecord("c", [1]));
+        Assert.Equal(["a", "c"], new ResultLog<EmbeddingRecord>(path).Read().Select(r => r.Url));
+    }
+
+    [Fact]
+    public void Repeated_failure_of_one_article_counts_once()
+    {
+        var path = Path.Combine(_dir, "triage.m.low.t1.jsonl");
+        var log = new ResultLog<TriageRecord>(path);
+        log.Append(new TriageRecord("u", null, "první", LlmUsage.Zero));
+        log.Append(new TriageRecord("u", null, "druhá", LlmUsage.Zero));
+
+        Assert.Contains("druhá", Assert.Single(TriageRun.Load(path).Errors));
+    }
+
+    [Fact]
+    public void Missing_column_and_blank_rows_are_handled()
+    {
+        var broken = Path.Combine(_dir, "broken.csv");
+        File.WriteAllText(broken, "Foo;Bar\n1;2\n");
+        Assert.Throws<UserException>(() => Sheets.ReadEvents(broken));
+
+        var blank = Path.Combine(_dir, "blank.csv");
+        Sheets.Write(blank, [new EventRow { EventId = "e1", Urls = "u" }, new EventRow()]);
+        Assert.Single(Sheets.ReadEvents(blank));
+    }
+
+    [Fact]
     public void Article_labels_round_trip_and_unlabelled_rows_are_left_out()
     {
         var path = Path.Combine(_dir, "a.csv");

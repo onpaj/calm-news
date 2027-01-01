@@ -2,10 +2,13 @@ using System.Net;
 using CalmNews.Infrastructure.Feeds;
 using CalmNews.Infrastructure.Llm;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http.Resilience;
+using Polly;
 
 namespace CalmNews.Eval;
 
-/// <summary>HTTP clients with timeouts and, for paid APIs, retries of 429 and 5xx that honour Retry-After.</summary>
+/// <summary>HTTP clients with timeouts and, for paid APIs, retries of 429 and 5xx that honour Retry-After.
+/// A timed-out request is not repeated: the API may have finished and billed it.</summary>
 public static class HttpClients
 {
     private const string UserAgent = "calm-news/0.1 (+https://github.com/onpaj/calm-news)";
@@ -13,7 +16,8 @@ public static class HttpClients
 
     // A review with several searches is one long request.
     private static readonly TimeSpan ApiAttemptTimeout = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan ApiTotalTimeout = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan ApiRetryDelay = TimeSpan.FromSeconds(2);
+    private const int ApiRetries = 4;
 
     public static FeedClient Feeds()
     {
@@ -34,7 +38,10 @@ public static class HttpClients
             ? key
             : throw new UserException($"Chybí proměnná prostředí {variable}.");
 
-    private static HttpClient Api(string baseAddress)
+    private static HttpClient Api(string baseAddress) =>
+        Api(baseAddress, new SocketsHttpHandler(), ApiAttemptTimeout, ApiRetryDelay);
+
+    public static HttpClient Api(string baseAddress, HttpMessageHandler handler, TimeSpan attemptTimeout, TimeSpan retryDelay)
     {
         var services = new ServiceCollection();
         services.AddHttpClient("api", http =>
@@ -42,12 +49,18 @@ public static class HttpClients
                 http.BaseAddress = new Uri(baseAddress);
                 http.Timeout = Timeout.InfiniteTimeSpan;
             })
-            .AddStandardResilienceHandler(options =>
-            {
-                options.AttemptTimeout.Timeout = ApiAttemptTimeout;
-                options.TotalRequestTimeout.Timeout = ApiTotalTimeout;
-                options.CircuitBreaker.SamplingDuration = ApiAttemptTimeout * 2;
-            });
+            .ConfigurePrimaryHttpMessageHandler(() => handler)
+            .AddResilienceHandler("api", pipeline => pipeline
+                .AddRetry(new HttpRetryStrategyOptions
+                {
+                    MaxRetryAttempts = ApiRetries,
+                    Delay = retryDelay,
+                    BackoffType = DelayBackoffType.Exponential,
+                    UseJitter = true,
+                    ShouldHandle = args => ValueTask.FromResult(args.Outcome.Result is { } response
+                        && (response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500)),
+                })
+                .AddTimeout(attemptTimeout));
         return services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("api");
     }
 }

@@ -10,16 +10,22 @@ namespace CalmNews.Eval;
 public class ResultLog<T>(string path)
 {
     private readonly Lock _lock = new();
+    private bool _isRepaired;
 
     public void Append(T record)
     {
-        lock (_lock) File.AppendAllText(path, CoreJson.Serialize(record) + "\n");
+        lock (_lock)
+        {
+            if (!_isRepaired) DropCutOffLine();
+            _isRepaired = true;
+            File.AppendAllText(path, CoreJson.Serialize(record) + "\n");
+        }
     }
 
     public IReadOnlyList<T> Read()
     {
         if (!File.Exists(path)) return [];
-        return [.. File.ReadLines(path).Select((line, index) =>
+        return [.. CompleteLines().Select((line, index) =>
         {
             try
             {
@@ -30,6 +36,16 @@ public class ResultLog<T>(string path)
                 throw new UserException($"{path}, řádek {index + 1} nejde přečíst: {e.Message}");
             }
         })];
+    }
+
+    // Every record ends with a newline, so whatever follows the last one was cut off by a crash.
+    private string[] CompleteLines() => File.ReadAllText(path).Split('\n')[..^1];
+
+    private void DropCutOffLine()
+    {
+        if (!File.Exists(path)) return;
+        var text = File.ReadAllText(path);
+        if (text.Length > 0 && !text.EndsWith('\n')) File.WriteAllText(path, text[..(text.LastIndexOf('\n') + 1)]);
     }
 }
 
@@ -60,7 +76,7 @@ public record TriageRun(
         var scores = records.Where(r => r.Score is not null).GroupBy(r => r.Url).ToDictionary(g => g.Key, g => g.Last().Score!);
         return new TriageRun(
             RunName.FromPath(path), scores,
-            [.. records.Where(r => !scores.ContainsKey(r.Url)).Select(r => $"{r.Url}: {r.Error}").Distinct()],
+            [.. records.Where(r => !scores.ContainsKey(r.Url)).GroupBy(r => r.Url).Select(g => $"{g.Key}: {g.Last().Error}")],
             records.Aggregate(LlmUsage.Zero, (sum, r) => sum + r.Usage));
     }
 }
@@ -75,7 +91,7 @@ public record ReviewRun(
         var reviews = records.Where(r => r.Review is not null).GroupBy(r => r.EventId).ToDictionary(g => g.Key, g => g.Last().Review!);
         return new ReviewRun(
             RunName.FromPath(path), reviews,
-            [.. records.Where(r => !reviews.ContainsKey(r.EventId)).Select(r => $"{r.EventId}: {r.Error}").Distinct()],
+            [.. records.Where(r => !reviews.ContainsKey(r.EventId)).GroupBy(r => r.EventId).Select(g => $"{g.Key}: {g.Last().Error}")],
             records.Aggregate(LlmUsage.Zero, (sum, r) => sum + r.Usage));
     }
 }

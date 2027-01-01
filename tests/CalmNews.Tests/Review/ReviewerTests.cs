@@ -6,7 +6,7 @@ namespace CalmNews.Tests.Review;
 
 public class ReviewerTests
 {
-    private static JsonObject ReviewJson(string[] sources, string? primary) => new()
+    internal static JsonObject ReviewJson(string[] sources, string? primary) => new()
     {
         ["verdict"] = "single_source",
         ["neutral_title"] = "Titulek",

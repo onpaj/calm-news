@@ -1,5 +1,7 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using CalmNews.Core.Llm;
+using Polly;
 
 namespace CalmNews.Infrastructure.Llm;
 
@@ -23,8 +25,7 @@ public class ClaudeClient(HttpClient http, string apiKey) : ILlmClient
         var urls = new List<string>();
         for (var continuation = 0; ; continuation++)
         {
-            var reply = await ApiHttp.PostAsync(
-                http, "v1/messages", body, [("x-api-key", apiKey), ("anthropic-version", ApiVersion)], ct);
+            var reply = await PostAsync(body, usage, ct);
             var content = reply["content"]?.AsArray() ?? [];
             usage += Usage(reply["usage"]);
             urls.AddRange(SearchUrls(content));
@@ -37,6 +38,19 @@ public class ClaudeClient(HttpClient http, string apiKey) : ILlmClient
 
             body["messages"]!.AsArray().Add(
                 (JsonNode)new JsonObject { ["role"] = "assistant", ["content"] = content.DeepClone() });
+        }
+    }
+
+    private async Task<JsonNode> PostAsync(JsonObject body, LlmUsage spent, CancellationToken ct)
+    {
+        try
+        {
+            return await ApiHttp.PostAsync(
+                http, "v1/messages", body, [("x-api-key", apiKey), ("anthropic-version", ApiVersion)], ct);
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or JsonException or ExecutionRejectedException)
+        {
+            throw new LlmException(e.Message, spent, e);
         }
     }
 

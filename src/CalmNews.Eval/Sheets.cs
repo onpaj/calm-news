@@ -85,7 +85,7 @@ public static class Sheets
             .Select(x => new PairLabel(x.Row.UrlA, x.Row.UrlB, YesNo(x.Row.SameEvent, path, x.Number)))];
 
     public static IReadOnlyList<GoldenEvent> ReadEvents(string path) =>
-        [.. Rows<EventRow>(path).Select(x => new GoldenEvent(
+        [.. Rows<EventRow>(path).Where(x => !string.IsNullOrWhiteSpace(x.Row.EventId)).Select(x => new GoldenEvent(
             x.Row.EventId, x.Row.Title, x.Row.Urls.Split(' ', StringSplitOptions.RemoveEmptyEntries),
             string.IsNullOrWhiteSpace(x.Row.ExpectedVerdict) ? null : EnumValue<Verdict>(x.Row.ExpectedVerdict, path, x.Number)))];
 
@@ -100,7 +100,7 @@ public static class Sheets
             using var csv = CsvReader.FromFile(path, ReaderOptions);
             return [.. csv.GetRecords<T>().Select((row, index) => (row, index + FirstDataRow))];
         }
-        catch (Exception e) when (e is CsvFormatException or InvalidOperationException)
+        catch (Exception e) when (e is CsvFormatException or InvalidOperationException or KeyNotFoundException)
         {
             throw new UserException($"{path} nejde přečíst jako CSV: {e.Message}");
         }

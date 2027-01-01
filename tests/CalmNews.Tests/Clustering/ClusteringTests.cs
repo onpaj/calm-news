@@ -38,7 +38,8 @@ public class ClusteringTests
     [Fact]
     public void Tuner_finds_lowest_precise_and_highest_complete_threshold()
     {
-        LabeledPair[] pairs = [new(0.90, true), new(0.85, true), new(0.80, false), new(0.75, true), new(0.60, false)];
+        LabeledPair[] pairs = [.. Enumerable.Repeat<LabeledPair[]>(
+            [new(0.90, true), new(0.85, true), new(0.80, false), new(0.75, true), new(0.60, false)], 5).SelectMany(p => p)];
 
         var result = ThresholdTuner.Tune(pairs);
 
@@ -46,9 +47,25 @@ public class ClusteringTests
         Assert.Equal(1.0, result.High.Precision, 6);
         Assert.Equal(2 / 3.0, result.High.Recall, 6);
         Assert.Equal(0.75, result.Low!.Threshold, 6);
-        Assert.Equal(1, result.High.Threshold > result.Low.Threshold ? 1 : 0);
-        Assert.Equal(2, result.PairsBetween);
+        Assert.Equal(10, result.PairsBetween);
     }
+
+    [Fact]
+    public void Tuner_rejects_threshold_that_stops_being_precise_higher_up()
+    {
+        LabeledPair[] pairs =
+        [
+            .. Enumerable.Repeat(new LabeledPair(0.52, true), 100),
+            .. Enumerable.Repeat(new LabeledPair(0.90, false), 3),
+            .. Enumerable.Repeat(new LabeledPair(0.95, true), 5),
+        ];
+
+        Assert.Equal(0.91, ThresholdTuner.Tune(pairs).High!.Threshold, 6);
+    }
+
+    [Fact]
+    public void Tuner_does_not_trust_a_handful_of_pairs() =>
+        Assert.Null(ThresholdTuner.Tune([new(0.9, true), new(0.8, false)]).High);
 
     [Fact]
     public void Tuner_reports_no_threshold_without_positive_pairs() =>

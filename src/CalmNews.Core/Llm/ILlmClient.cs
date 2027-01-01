@@ -22,7 +22,14 @@ public record LlmUsage(long InputTokens, long OutputTokens, long Searches)
         new(a.InputTokens + b.InputTokens, a.OutputTokens + b.OutputTokens, a.Searches + b.Searches);
 }
 
+/// <summary>A call that did not go through. Usage holds what its earlier parts already cost.</summary>
+public class LlmException(string message, LlmUsage usage, Exception? inner) : Exception(message, inner)
+{
+    public LlmUsage Usage { get; } = usage;
+}
+
 public record ModelSettings(string Model, string Effort);
 
 /// <summary>Either a value or the reason there is none; usage is counted in both cases.</summary>
-public record LlmOutcome<T>(T? Value, string? Error, LlmUsage Usage) where T : class;
+/// <param name="IsApiFailure">The API could not be used at all, as opposed to returning an unusable answer.</param>
+public record LlmOutcome<T>(T? Value, string? Error, LlmUsage Usage, bool IsApiFailure = false) where T : class;

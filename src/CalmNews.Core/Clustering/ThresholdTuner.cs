@@ -2,7 +2,7 @@ namespace CalmNews.Core.Clustering;
 
 public record LabeledPair(double Similarity, bool IsSameEvent);
 
-public record ThresholdQuality(double Threshold, double Precision, double Recall);
+public record ThresholdQuality(double Threshold, double Precision, double Recall, int Joined);
 
 /// <param name="High">At or above: join without asking. Null if no threshold is precise enough.</param>
 /// <param name="Low">Below: a new event without asking. Null if there are no positive pairs.</param>
@@ -14,6 +14,9 @@ public static class ThresholdTuner
 {
     public const double TargetPrecision = 0.95;
     private const double LowThresholdRecall = 0.98;
+
+    // Precision of a few pairs says nothing: one pair is always 0 % or 100 %.
+    private const int MinJoinedPairs = 5;
     private const int FirstPercent = 40;
     private const int LastPercent = 99;
 
@@ -22,7 +25,12 @@ public static class ThresholdTuner
         ThresholdQuality[] grid = [.. Enumerable.Range(FirstPercent, LastPercent - FirstPercent + 1)
             .Select(percent => Measure(pairs, percent / 100.0))];
 
-        var high = grid.FirstOrDefault(q => q.Precision >= TargetPrecision);
+        // Precision can rise and fall, so it has to hold at every higher threshold that still has enough pairs.
+        var high = grid
+            .Where(q => q.Joined >= MinJoinedPairs)
+            .Reverse()
+            .TakeWhile(q => q.Precision >= TargetPrecision)
+            .LastOrDefault();
         var complete = grid.LastOrDefault(q => q.Recall >= LowThresholdRecall);
         // Well separated pairs would put "low" above "high"; then there is simply no band in between.
         var low = high is not null && complete is not null && complete.Threshold > high.Threshold ? high : complete;
@@ -41,6 +49,7 @@ public static class ThresholdTuner
         return new ThresholdQuality(
             threshold,
             joined == 0 ? 0 : (double)correct / joined,
-            positives == 0 ? 0 : (double)correct / positives);
+            positives == 0 ? 0 : (double)correct / positives,
+            joined);
     }
 }

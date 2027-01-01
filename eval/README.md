@@ -1,8 +1,12 @@
 # Fáze 0: měření
 
-`CalmNews.Eval` projde jeden den zpráv a změří triáž, deduplikaci a revizi proti ručně označené zlaté sadě. Spouští se z kořene repozitáře. Každý krok jde pustit znovu a naváže tam, kde skončil.
+`CalmNews.Eval` projde jeden den zpráv a změří triáž, deduplikaci a revizi proti ručně označené zlaté sadě. Spouští se z kořene repozitáře. Každý krok jde pustit znovu a naváže tam, kde skončil. Neúspěšné položky zkusí znovu.
 
-Klíče se čtou z proměnných prostředí `ANTHROPIC_API_KEY` a `OPENAI_API_KEY`.
+Klíče se čtou z proměnných prostředí `ANTHROPIC_API_KEY` a `OPENAI_API_KEY`. Ulož je do souboru `.env` v kořeni (je v `.gitignore`) a načti před spuštěním:
+
+```sh
+set -a; source .env; set +a
+```
 
 ```sh
 alias calm='dotnet run --project src/CalmNews.Eval --'
