@@ -16,7 +16,7 @@ az provider register --namespace Microsoft.Communication --wait
 az group create --name "$GROUP" --location "$LOCATION" --output none
 
 OPERATOR=$(az ad signed-in-user show --query id --output tsv)
-# The signed-in person may read the secrets: for the admin key and for the next run of this script.
+# The signed-in person may read the secrets: for the admin and worker keys and for the next run of this script.
 allow_operator() {
   az role assignment create --role 'Key Vault Secrets User' --assignee-object-id "$OPERATOR" --assignee-principal-type User \
     --scope "$1" --output none
@@ -46,6 +46,11 @@ if grep -qx 'Admin--Key' <<<"$STORED"; then
 else
   ADMIN_KEY=$(openssl rand -hex 24)
 fi
+if grep -qx 'Worker--Key' <<<"$STORED"; then
+  WORKER_KEY=$(az keyvault secret show --vault-name "$VAULT" --name Worker--Key --query value --output tsv)
+else
+  WORKER_KEY=$(openssl rand -hex 24)
+fi
 
 IMAGE_TAG=none
 WEBAPP=$(az webapp list --resource-group "$GROUP" --query '[0].name' --output tsv)
@@ -56,7 +61,7 @@ fi
 
 REPOSITORY=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 GITHUB_SUBJECT=$(gh api "repos/$REPOSITORY/actions/oidc/customization/sub" --jq .sub_claim_prefix):ref:refs/heads/main
-export DATABASE_PASSWORD ADMIN_KEY IMAGE_TAG GITHUB_SUBJECT
+export DATABASE_PASSWORD ADMIN_KEY WORKER_KEY IMAGE_TAG GITHUB_SUBJECT
 
 az deployment group create --resource-group "$GROUP" --name calmnews --parameters infra/main.bicepparam --output none
 output() { az deployment group show --resource-group "$GROUP" --name calmnews --query "properties.outputs.$1.value" --output tsv; }

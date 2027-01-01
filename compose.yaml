@@ -15,6 +15,9 @@ services:
       OpenAI__ApiKey: ${OPENAI_API_KEY:-}
       Admin__Key: ${ADMIN_KEY:-e2e}
       BaseUrl: http://localhost:5080
+      # An empty key switches the local worker off. Without the fallback, Claude work waits for the worker.
+      Worker__Key: ${WORKER_KEY:-}
+      Pipeline__ApiFallback: ${API_FALLBACK:-true}
       # Without keys the scheduled jobs would only fail, so they have to be switched on.
       Jobs__Enabled: ${JOBS_ENABLED:-false}
       Pipeline__MaxReviewsPerDay: ${MAX_REVIEWS:-2}

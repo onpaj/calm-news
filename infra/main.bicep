@@ -11,6 +11,8 @@ param databasePassword string
 @secure()
 param adminKey string
 @secure()
+param workerKey string
+@secure()
 param anthropicApiKey string
 @secure()
 param openAiApiKey string
@@ -144,6 +146,10 @@ resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
     name: 'Admin--Key'
     properties: { value: adminKey }
   }
+  resource worker 'secrets' = {
+    name: 'Worker--Key'
+    properties: { value: workerKey }
+  }
   // Only so that deploy.sh can be repeated without changing the password.
   resource password 'secrets' = {
     name: 'Database--Password'
@@ -230,6 +236,7 @@ resource web 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'OpenAI__ApiKey', value: secret(vault.name, vault::openAi.name) }
         { name: 'Email__ConnectionString', value: secret(vault.name, vault::email.name) }
         { name: 'Admin__Key', value: secret(vault.name, vault::admin.name) }
+        { name: 'Worker__Key', value: secret(vault.name, vault::worker.name) }
       ]
     }
   }
@@ -253,7 +260,7 @@ resource alert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
   location: location
   properties: {
     displayName: 'calm-news: zpracování zpráv má problém'
-    description: 'Dvě hodiny bez nového článku, zdroj opakovaně selhává, selhal krok zpracování nebo dochází denní rozpočet.'
+    description: 'Dvě hodiny bez nového článku, zdroj opakovaně selhává, selhal krok zpracování, dochází denní rozpočet nebo články dlouho čekají na lokální worker.'
     severity: 2
     enabled: true
     scopes: [insights.id]
@@ -264,7 +271,7 @@ resource alert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
     criteria: {
       allOf: [
         {
-          query: 'traces | extend name = tostring(customDimensions.EventName) | where name in ("SourceFailing", "NoNewArticles", "BudgetNearlySpent", "StepFailed") | project timestamp, name, message'
+          query: 'traces | extend name = tostring(customDimensions.EventName) | where name in ("SourceFailing", "NoNewArticles", "BudgetNearlySpent", "StepFailed", "WorkerMissing") | project timestamp, name, message'
           timeAggregation: 'Count'
           operator: 'GreaterThan'
           threshold: 0
