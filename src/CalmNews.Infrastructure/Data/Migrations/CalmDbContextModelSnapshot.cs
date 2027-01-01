@@ -356,6 +356,33 @@ namespace CalmNews.Infrastructure.Data.Migrations
                     b.ToTable("digests", (string)null);
                 });
 
+            modelBuilder.Entity("CalmNews.Infrastructure.Data.EventRead", b =>
+                {
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("profile_id");
+
+                    b.Property<long>("ClusterId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cluster_id");
+
+                    b.Property<DateTimeOffset>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<string>("Verdict")
+                        .HasColumnType("text")
+                        .HasColumnName("verdict");
+
+                    b.HasKey("ProfileId", "ClusterId")
+                        .HasName("pk_event_reads");
+
+                    b.HasIndex("ClusterId")
+                        .HasDatabaseName("ix_event_reads_cluster_id");
+
+                    b.ToTable("event_reads", (string)null);
+                });
+
             modelBuilder.Entity("CalmNews.Infrastructure.Data.Invite", b =>
                 {
                     b.Property<string>("Token")
@@ -582,6 +609,23 @@ namespace CalmNews.Infrastructure.Data.Migrations
                         .HasConstraintName("fk_digests_profiles_profile_id");
 
                     b.Navigation("Profile");
+                });
+
+            modelBuilder.Entity("CalmNews.Infrastructure.Data.EventRead", b =>
+                {
+                    b.HasOne("CalmNews.Infrastructure.Data.Cluster", null)
+                        .WithMany()
+                        .HasForeignKey("ClusterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_event_reads_clusters_cluster_id");
+
+                    b.HasOne("CalmNews.Infrastructure.Data.Profile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_event_reads_profiles_profile_id");
                 });
 
             modelBuilder.Entity("CalmNews.Infrastructure.Data.ArticleEntity", b =>

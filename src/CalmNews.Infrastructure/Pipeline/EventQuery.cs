@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CalmNews.Infrastructure.Pipeline;
 
-public record EventFilter(DateTimeOffset From, DateTimeOffset To, Thresholds Thresholds, string? Category = null, string? Text = null);
+public record EventFilter(DateTimeOffset From, DateTimeOffset To, Thresholds Thresholds, string? Category = null, string? Text = null, Guid? HideReadBy = null);
 
 /// <summary>Events as readers see them. The web, the e-mail, RSS and MCP all ask here, so they agree with each other.</summary>
 public class EventQuery(CalmDbContext db)
@@ -20,6 +20,12 @@ public class EventQuery(CalmDbContext db)
             var pattern = $"%{Escape(filter.Text.Trim())}%";
             query = query.Where(c => EF.Functions.ILike(c.NeutralTitle, pattern, "\\") || EF.Functions.ILike(c.Summary, pattern, "\\")
                 || c.Articles.Any(a => db.ArticleKeywords.Any(k => k.ArticleId == a.Id && EF.Functions.ILike(k.Keyword, pattern, "\\"))));
+        }
+        if (filter.HideReadBy is { } reader)
+        {
+            // In SQL, so that a read event frees its place under the limit for the next one.
+            var read = ReadBy(reader);
+            query = query.Where(c => !read.Any(r => r.Id == c.Id));
         }
 
         // Thresholds depend on the main category of each event, which is simpler to judge here than in SQL.
@@ -39,6 +45,13 @@ public class EventQuery(CalmDbContext db)
         IEnumerable<Cluster> events, IReadOnlyList<string> order, int perCategory = CategorySections.MaxPerCategory) =>
         CategorySections.Group(
             events.OrderByDescending(c => c.Significance).ThenByDescending(c => c.LastArticleAt), MainCategory, order, perCategory);
+
+    public async Task<IReadOnlySet<long>> ReadIdsAsync(Guid profileId, IReadOnlyCollection<long> clusterIds, CancellationToken ct) =>
+        (await ReadBy(profileId).Where(c => clusterIds.Contains(c.Id)).Select(c => c.Id).ToListAsync(ct)).ToHashSet();
+
+    /// <summary>A mark counts only while the event keeps the label the reader saw, so that an event that changed comes back.</summary>
+    private IQueryable<Cluster> ReadBy(Guid profileId) =>
+        db.Clusters.Where(c => db.EventReads.Any(r => r.ProfileId == profileId && r.ClusterId == c.Id && r.Verdict == c.Verdict));
 
     /// <summary>What a list shows. Without the centroid, which is most of the row and would be read for every event of the period.</summary>
     private static readonly Expression<Func<Cluster, Cluster>> Listed = c => new Cluster

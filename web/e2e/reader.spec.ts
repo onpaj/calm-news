@@ -33,6 +33,18 @@ test('reader accepts an invitation, changes settings and comes back from another
     await page.screenshot({ path: info.outputPath('detail.png'), fullPage: true })
   }
 
+  await page.goto('/')
+  await expect(page.getByText(/To je vše podstatné|nestalo nic|Všechno přečteno/)).toBeVisible()
+  let readTitle: string | undefined
+  if (await first.isVisible()) {
+    readTitle = (await first.getByRole('heading').textContent())!
+    const saved = page.waitForResponse((response) => response.request().method() === 'PUT' && response.url().endsWith('/read'))
+    await first.getByRole('button', { name: 'Přečteno' }).click()
+    expect((await saved).ok()).toBe(true)
+    await expect(page.getByRole('link', { name: readTitle, exact: true })).toBeHidden()
+    await page.screenshot({ path: info.outputPath('precteno.png'), fullPage: true })
+  }
+
   await page.getByRole('link', { name: 'Nastavení' }).click()
   await page.getByRole('combobox', { name: 'Sport' }).selectOption('Skrýt')
   await page.getByRole('button', { name: 'Posunout Sport výš' }).click()
@@ -49,6 +61,13 @@ test('reader accepts an invitation, changes settings and comes back from another
   await phone.goto(link)
   await phone.getByRole('button', { name: 'Otevřít přehled' }).click()
   await expect(phone).toHaveURL('/')
+  if (readTitle) {
+    const readLink = phone.getByRole('link', { name: readTitle, exact: true })
+    await expect(phone.getByText(/To je vše podstatné|Všechno přečteno/)).toBeVisible()
+    await expect(readLink).toBeHidden()
+    await phone.getByLabel('Zobrazit přečtené').check()
+    await expect(readLink).toBeVisible()
+  }
   await phone.getByRole('link', { name: 'Nastavení' }).click()
   await expect(phone.getByRole('combobox', { name: 'Sport' })).toHaveValue('0')
   expect(await rowLabels(phone)).toEqual(order)

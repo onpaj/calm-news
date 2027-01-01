@@ -1,22 +1,34 @@
 import { useId, useRef, useState, type RefObject } from 'react'
-import { Link } from 'react-router'
 import { api, type EventSummary } from '../api'
+import { EventItem } from '../components/EventItem'
 import { InstallDialog, InstallLine } from '../components/Install'
 import { Loading, Problem } from '../components/Layout'
-import { Moon, VerdictLabel } from '../components/Moon'
-import { CATEGORIES, longDate, sourceCount } from '../labels'
+import { CATEGORIES, categoryLabel, longDate } from '../labels'
 import { useLoad } from '../useLoad'
+import { useReadToggles } from '../useReadToggles'
 
 const STAGGER_MS = 45
 
-const categoryLabel = (category: string) => CATEGORIES[category] ?? 'Ostatní'
+interface EventListProps {
+  events: EventSummary[]
+  isFiltered: boolean
+  /** The server did return events, so an empty list means they have all been read. */
+  hasLoaded: boolean
+  onToggleRead: (event: EventSummary) => void
+  /** The closing text, focusable from code. */
+  endRef: RefObject<HTMLParagraphElement | null>
+}
 
 export function Overview() {
-  const [filter, setFilter] = useState({ q: '', category: '' })
+  const [filter, setFilter] = useState({ q: '', category: '', includeRead: false })
   const [text, setText] = useState('')
   const { data, error } = useLoad(JSON.stringify(filter), () => api.events(filter))
+  const read = useReadToggles(data)
   const endRef = useRef<HTMLParagraphElement>(null)
   const isFiltered = filter.q !== '' || filter.category !== ''
+  // A search looks through read events too, as the server does.
+  const isShowingRead = filter.includeRead || filter.q !== ''
+  const events = data?.map(read.apply).filter((event) => isShowingRead || !event.isRead)
 
   return (
     <>
@@ -53,26 +65,40 @@ export function Overview() {
             </option>
           ))}
         </select>
+        <label className="flex items-center gap-2 py-2">
+          <input
+            type="checkbox"
+            checked={filter.includeRead}
+            onChange={(event) => setFilter({ ...filter, includeRead: event.target.checked })}
+            className="accent-deep"
+          />
+          Zobrazit přečtené
+        </label>
       </form>
-      {error ? <Problem error={error} /> : data ? <EventList events={data} isFiltered={isFiltered} endRef={endRef} /> : <Loading />}
+      {read.hasFailed && (
+        <p role="alert" className="mt-6 text-rust">
+          Nepodařilo se to uložit. Zkus to znovu.
+        </p>
+      )}
+      {error ? (
+        <Problem error={error} />
+      ) : events ? (
+        <EventList events={events} isFiltered={isFiltered} hasLoaded={data!.length > 0} onToggleRead={read.toggle} endRef={endRef} />
+      ) : (
+        <Loading />
+      )}
       {data && !isFiltered && <InstallLine nextFocus={endRef} />}
       {data && !isFiltered && <InstallDialog />}
     </>
   )
 }
 
-interface EventListProps {
-  events: EventSummary[]
-  isFiltered: boolean
-  /** The closing text, focusable from code. */
-  endRef: RefObject<HTMLParagraphElement | null>
-}
-
-function EventList({ events, isFiltered, endRef }: EventListProps) {
+function EventList({ events, isFiltered, hasLoaded, onToggleRead, endRef }: EventListProps) {
   if (events.length === 0) {
+    const unfiltered = hasLoaded ? 'Všechno přečteno. Hezký den.' : 'Za posledních 24 hodin se nestalo nic nového, co by prošlo tvým nastavením.'
     return (
       <p ref={endRef} tabIndex={-1} className="py-16 font-serif text-xl">
-        {isFiltered ? 'Nic takového se za posledních 24 hodin nenašlo.' : 'Za posledních 24 hodin se nestalo nic, co by prošlo tvým nastavením.'}
+        {isFiltered ? 'Nic takového se za posledních 24 hodin nenašlo.' : unfiltered}
       </p>
     )
   }
@@ -82,11 +108,11 @@ function EventList({ events, isFiltered, endRef }: EventListProps) {
       {isFiltered ? (
         <ol className="mt-10">
           {events.map((event, index) => (
-            <EventRow key={event.id} event={event} index={index} isInSection={false} />
+            <EventRow key={event.id} event={event} index={index} isInSection={false} onToggleRead={onToggleRead} />
           ))}
         </ol>
       ) : (
-        sections(events).map((section) => <CategorySection key={section.category} {...section} />)
+        sections(events).map((section) => <CategorySection key={section.category} {...section} onToggleRead={onToggleRead} />)
       )}
       <footer className="mt-6 border-t border-ink pt-5 text-center font-serif text-lg text-slate">
         <p ref={endRef} tabIndex={-1}>
@@ -114,16 +140,16 @@ const sections = (events: EventSummary[]): Section[] =>
       : [...done, { category, start: index, events: [event] }]
   }, [])
 
-function CategorySection({ category, start, events }: Section) {
+function CategorySection({ category, start, events, onToggleRead }: Section & Pick<EventListProps, 'onToggleRead'>) {
   const titleId = useId()
   return (
-    <section aria-labelledby={titleId} className="mt-12 border-t border-line pt-4">
-      <h2 id={titleId} className="text-sm tracking-widest text-slate uppercase">
+    <section aria-labelledby={titleId} className="mt-14 border-t-4 border-deep pt-3">
+      <h2 id={titleId} className="font-serif text-3xl font-semibold text-deep sm:text-4xl">
         {categoryLabel(category)}
       </h2>
       <ol>
         {events.map((event, index) => (
-          <EventRow key={event.id} event={event} index={start + index} isInSection />
+          <EventRow key={event.id} event={event} index={start + index} isInSection onToggleRead={onToggleRead} />
         ))}
       </ol>
     </section>
@@ -134,37 +160,14 @@ interface EventRowProps {
   event: EventSummary
   /** Position on the page, which delays the entrance. */
   index: number
-  /** The heading of the section already says the category. */
   isInSection: boolean
+  onToggleRead: (event: EventSummary) => void
 }
 
-function EventRow({ event, index, isInSection }: EventRowProps) {
+function EventRow({ event, index, isInSection, onToggleRead }: EventRowProps) {
   return (
     <li className="rise" style={{ animationDelay: `${index * STAGGER_MS}ms` }}>
-      <EventItem event={event} isInSection={isInSection} />
+      <EventItem event={event} isInSection={isInSection} onToggleRead={() => onToggleRead(event)} />
     </li>
-  )
-}
-
-function EventItem({ event, isInSection }: Omit<EventRowProps, 'index'>) {
-  const Title = isInSection ? 'h3' : 'h2'
-  return (
-    <article className="group relative grid grid-cols-[1.75rem_1fr] gap-x-3 py-6">
-      <div className="pt-1.5">
-        <Moon verdict={event.verdict} />
-      </div>
-      <div>
-        <Title className="font-serif text-xl leading-snug text-balance sm:text-2xl">
-          <Link to={`/udalost/${event.id}`} className="decoration-line underline-offset-4 after:absolute after:inset-0 group-hover:underline">
-            {event.title}
-          </Link>
-        </Title>
-        <p className="mt-2 line-clamp-3 leading-relaxed">{event.summary}</p>
-        <p className="mt-2 text-sm text-slate">
-          <VerdictLabel verdict={event.verdict} /> · {sourceCount(event.sourceCount)}
-          {!isInSection && ` · ${categoryLabel(event.category)}`}
-        </p>
-      </div>
-    </article>
   )
 }
