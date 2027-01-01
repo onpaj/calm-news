@@ -40,6 +40,11 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+test.each(['/', '/nastaveni', '/neexistuje'])('%s ends with the version of the app', async (path) => {
+  open(path, { 'GET /api/events': [200, [event]], 'GET /api/profile': [200, profile] })
+  expect(await screen.findByText('calm-news local')).toBeTruthy()
+})
+
 test('overview lists events with verdict and ends', async () => {
   open('/', { 'GET /api/events': [200, [event]] })
   expect(await screen.findByRole('link', { name: event.title })).toBeTruthy()
