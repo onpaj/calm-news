@@ -1,3 +1,4 @@
+using CalmNews.Core;
 using CalmNews.Core.Profiles;
 
 namespace CalmNews.Tests.Profiles;
@@ -46,4 +47,25 @@ public class ThresholdsTests
     [Fact]
     public void Rejects_unknown_category() =>
         Assert.NotEmpty(new Thresholds { Categories = new() { ["horoskopy"] = 1 } }.Validate());
+
+    [Fact]
+    public void Rejects_unknown_category_in_the_order() =>
+        Assert.Equal(["Neznámá kategorie horoskopy."], new Thresholds { CategoryOrder = ["horoskopy"] }.Validate());
+
+    [Fact]
+    public void Rejects_category_listed_twice_in_the_order() =>
+        Assert.Equal(["Kategorie sport je v pořadí víckrát."], new Thresholds { CategoryOrder = ["sport", "sport", "sport"] }.Validate());
+
+    [Fact]
+    public void Accepts_a_partial_order() =>
+        Assert.Empty(new Thresholds { CategoryOrder = ["sport", "economy"] }.Validate());
+
+    [Fact]
+    public void Settings_saved_before_the_order_existed_have_the_default_order()
+    {
+        var saved = CoreJson.Parse<Thresholds>("""{"min_significance":4,"categories":{}}""");
+
+        Assert.Equal(4, saved.MinSignificance);
+        Assert.Empty(saved.CategoryOrder);
+    }
 }

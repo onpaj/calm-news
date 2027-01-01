@@ -21,6 +21,30 @@ public static class TriageCategories
         "domestic_politics", "world_politics", "war_security", "economy", "business", "crime_accidents", "justice",
         "health", "science", "tech", "society", "culture", "sport", "celebrity_lifestyle", "weather_disasters", "local",
     ];
+
+    // The web has the same names in web/src/labels.ts. Change them together.
+    private static readonly Dictionary<string, string> Labels = new()
+    {
+        ["domestic_politics"] = "Domácí politika",
+        ["world_politics"] = "Světová politika",
+        ["war_security"] = "Válka a bezpečnost",
+        ["economy"] = "Ekonomika",
+        ["business"] = "Firmy",
+        ["crime_accidents"] = "Krimi a nehody",
+        ["justice"] = "Justice",
+        ["health"] = "Zdraví",
+        ["science"] = "Věda",
+        ["tech"] = "Technologie",
+        ["society"] = "Společnost",
+        ["culture"] = "Kultura",
+        ["sport"] = "Sport",
+        ["celebrity_lifestyle"] = "Celebrity a životní styl",
+        ["weather_disasters"] = "Počasí a katastrofy",
+        ["local"] = "Z regionů",
+    };
+
+    /// <summary>The Czech name that readers see.</summary>
+    public static string Label(string category) => Labels.GetValueOrDefault(category, "Ostatní");
 }
 
 public record TriageScore(
