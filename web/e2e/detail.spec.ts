@@ -65,7 +65,10 @@ test('keywords are below the article and its sources', async ({ page }, info) =>
 })
 
 test('scores in the overview are in the line with the sources and leave the link clickable', async ({ page }, info) => {
-  await page.route('**/api/events', (route) => route.fulfill({ json: [event] }))
+  // The photo narrows the line.
+  const image = { url: 'https://i.test/site.png', source: 'ČT24', articleUrl: ARTICLE.url }
+  await page.route('https://i.test/**', (route) => route.fulfill({ path: 'public/icon-512.png' }))
+  await page.route('**/api/events', (route) => route.fulfill({ json: [{ ...event, image }] }))
   await page.route('**/api/events/7', (route) => route.fulfill({ json: event }))
 
   await page.goto('/')
