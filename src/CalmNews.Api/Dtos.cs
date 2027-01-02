@@ -44,15 +44,19 @@ public class EventSummaryDto
     }
 }
 
-/// <summary>Apart from the summary, which MCP also returns and where read marks play no part.</summary>
+/// <summary>Apart from the summary, which MCP also returns and where read marks and actions on topics play no part.</summary>
 public class ListedEventDto : EventSummaryDto
 {
     public bool IsRead { get; set; }
 
-    public static ListedEventDto From(Cluster c, bool isRead, ArticlePhoto? photo)
+    /// <summary>The keywords that "more" or "less" of this event would move.</summary>
+    public List<string> Topics { get; set; } = [];
+
+    public static ListedEventDto From(Cluster c, bool isRead, ArticlePhoto? photo, IEnumerable<EventKeyword> keywords)
     {
         var dto = Fill(new ListedEventDto(), c, photo);
         dto.IsRead = isRead;
+        dto.Topics = [.. TopicPreferences.Topics(keywords)];
         return dto;
     }
 }
@@ -150,6 +154,12 @@ public class ProfileDto
 
     /// <summary>Opens this profile on another device and in RSS readers; ignored on input.</summary>
     public Guid AccessKey { get; set; }
+}
+
+public class PreferenceDto
+{
+    /// <summary>"more" or "less".</summary>
+    public string Direction { get; set; } = "";
 }
 
 public class CreateInviteDto

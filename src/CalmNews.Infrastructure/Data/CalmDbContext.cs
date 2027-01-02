@@ -20,6 +20,7 @@ public class CalmDbContext(DbContextOptions<CalmDbContext> options) : DbContext(
     public DbSet<Invite> Invites => Set<Invite>();
     public DbSet<EventRead> EventReads => Set<EventRead>();
     public DbSet<Digest> Digests => Set<Digest>();
+    public DbSet<TopicPreference> TopicPreferences => Set<TopicPreference>();
     public DbSet<LlmUsageEntity> LlmUsage => Set<LlmUsageEntity>();
 
     public static void Configure(DbContextOptionsBuilder options, string connectionString) => options
@@ -85,6 +86,11 @@ public class CalmDbContext(DbContextOptions<CalmDbContext> options) : DbContext(
             read.HasOne<Cluster>().WithMany().HasForeignKey(r => r.ClusterId).OnDelete(DeleteBehavior.Cascade);
         });
         model.Entity<Digest>().HasIndex(d => new { d.ProfileId, d.Date }).IsUnique();
+        model.Entity<TopicPreference>(preference =>
+        {
+            preference.HasKey(p => new { p.ProfileId, p.Keyword });
+            preference.HasOne<Profile>().WithMany().HasForeignKey(p => p.ProfileId).OnDelete(DeleteBehavior.Cascade);
+        });
         model.Entity<LlmUsageEntity>(usage =>
         {
             usage.ToTable("llm_usage");

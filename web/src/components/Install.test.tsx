@@ -13,7 +13,7 @@ const INSTRUCTION = 'V prohlížeči klepni na Sdílet a vyber Přidat na plochu
 
 const event: EventSummary = {
   id: 7, title: 'Vláda schválila rozpočet', summary: 'Shrnutí.', category: 'economy', significance: 7, sensationalism: 3, negativity: 5, sourceCount: 3, articleCount: 4,
-  verdict: 'disputed', lastArticleAt: '2027-01-04T05:00:00Z', isRead: false,
+  verdict: 'disputed', lastArticleAt: '2027-01-04T05:00:00Z', isRead: false, topics: [],
 }
 
 const profile: Profile = {

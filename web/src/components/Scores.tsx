@@ -9,7 +9,7 @@ const SCORES = [
 ] as const
 
 interface ScoresProps {
-  event: EventSummary
+  event: Pick<EventSummary, (typeof SCORES)[number]['name']>
   /** Each score on one line, for the overview. */
   isInline?: boolean
 }

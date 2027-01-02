@@ -4,19 +4,19 @@ import { StrictMode, type MouseEvent } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App'
-import type { EventDetail, Profile } from './api'
+import type { EventDetail, EventSummary, Profile } from './api'
 import { forgetOverview, isPlainClick, recallOverview, rememberOverview, type OverviewSnapshot } from './overviewMemory'
 
-const event: EventDetail = {
+const event: EventDetail & EventSummary = {
   id: 7, title: 'Vláda schválila rozpočet', summary: 'Shrnutí.', category: 'economy', significance: 7, sensationalism: 3, negativity: 5, sourceCount: 3, articleCount: 4,
-  verdict: 'confirmed', lastArticleAt: '2027-01-01T05:00:00Z', isRead: false, review: null, articles: [],
+  verdict: 'confirmed', lastArticleAt: '2027-01-01T05:00:00Z', isRead: false, topics: ['hokej'], review: null, articles: [],
 }
-const other: EventDetail = { ...event, id: 8, title: 'Inflace zpomalila' }
+const other: EventDetail & EventSummary = { ...event, id: 8, title: 'Inflace zpomalila' }
 const profile: Profile = {
   name: '', digestEmail: null, digestHour: 7, accessKey: 'klic',
   thresholds: { minSignificance: 5, maxSensationalism: 7, maxNegativity: 10, categories: {}, categoryOrder: [] },
 }
-const snapshot: OverviewSnapshot = { locationKey: 'key', filter: { q: '', category: '', includeRead: false }, events: [event], scrollY: 0, top: 0 }
+const snapshot: OverviewSnapshot = { locationKey: 'key', filter: { q: '', category: '', includeRead: false }, events: [event], doneActions: new Map(), scrollY: 0, top: 0 }
 
 const SCROLL_Y = 840
 const SEARCH = new URLSearchParams({ q: 'rozpočet' })
@@ -237,4 +237,39 @@ test('save with a lost answer forgets the overview too', async () => {
   await screen.findByText(/Nejde se spojit/)
 
   expect(recallOverview(snapshot.locationKey)).toBeUndefined()
+})
+
+const PREFER = 'POST /api/events/7/preference'
+const lessButton = () => screen.findByRole('button', { name: 'Méně takových' })
+
+async function askForLess() {
+  const item = (await screen.findByRole('link', { name: event.title })).closest('li')!
+  await userEvent.click(within(item).getByRole('button', { name: 'Více nebo méně takových' }))
+  await userEvent.click(await lessButton())
+  await screen.findByText('Příště méně: hokej.')
+}
+
+test('returning keeps what the reader asked for and the way back', async () => {
+  open('/', { [PREFER]: [200, [{ keyword: 'hokej', level: -1 }]] })
+  await askForLess()
+  await openEvent(other.title)
+  await backAboveTitle()
+
+  expect(screen.getByText('Příště méně: hokej.')).toBeTruthy()
+  await userEvent.click(screen.getByRole('button', { name: 'Zpět' }))
+  await vi.waitFor(() => expect(screen.queryByText('Příště méně: hokej.')).toBeNull())
+
+  await openEvent(other.title)
+  await backAboveTitle()
+  expect(screen.queryByText('Příště méně: hokej.')).toBeNull()
+})
+
+test('a fresh overview does not repeat what the reader asked for', async () => {
+  open('/', { [PREFER]: [200, [{ keyword: 'hokej', level: -1 }]] })
+  await askForLess()
+  await openEvent(other.title)
+  await backInHeader()
+
+  await screen.findByRole('link', { name: event.title })
+  expect(screen.queryByText('Příště méně: hokej.')).toBeNull()
 })
