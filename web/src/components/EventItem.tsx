@@ -5,6 +5,7 @@ import { categoryLabel, sourceCount } from '../labels'
 import { Moon, VerdictLabel } from './Moon'
 import { Thumbnail } from './Photo'
 import { ReadButton } from './ReadButton'
+import { Scores } from './Scores'
 import { SwipeLeft } from './SwipeLeft'
 
 interface EventItemProps {
@@ -46,6 +47,10 @@ export function EventItem({ event, isInSection, onToggleRead, onOpen }: EventIte
               <VerdictLabel verdict={event.verdict} /> · {sourceCount(event.sourceCount)}
               {!isInSection && ` · ${categoryLabel(event.category)}`}
             </p>
+            {/* Lets clicks through to the stretched link. */}
+            <div className="pointer-events-none">
+              <Scores event={event} isInline />
+            </div>
             <ReadButton label={toggleLabel} isRead={event.isRead} describedBy={titleId} onClick={onToggleRead} />
           </div>
         </div>

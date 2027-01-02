@@ -52,7 +52,6 @@ function Event({ event }: { event: EventDetail }) {
         </div>
         <Scores event={event} />
       </div>
-      <Keywords keywords={event.keywords} />
       <DetailPhoto image={event.image} />
       <p className="mt-6 font-serif text-lg leading-relaxed">{event.summary}</p>
       {review && (
@@ -91,6 +90,7 @@ function Event({ event }: { event: EventDetail }) {
           ))}
         </ul>
       </Section>
+      <Keywords keywords={event.keywords} />
       {review && <p className="mt-10 text-sm text-slate">Shrnutí a ověření napsal jazykový model {shortTime(review.createdAt)}. Může se mýlit, proto jsou u tvrzení odkazy.</p>}
     </article>
   )

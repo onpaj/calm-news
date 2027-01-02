@@ -17,12 +17,14 @@ const KEYWORDS = [
   { text: 'volby', kind: 'topic' }, { text: 'digitální trh', kind: 'topic' },
 ]
 
+const ARTICLE = { title: 'Brusel si posvítil na sítě', url: 'https://a.test/1', source: 'ČT24', publishedAt: '2027-01-04T05:00:00Z' }
+
 const event = {
   id: 7, title: 'Evropská komise prověřuje, jak velké sociální sítě plní nařízení o digitálních službách', category: 'world_politics',
   significance: 6.2, sensationalism: 3, negativity: 5.3, sourceCount: 3, articleCount: 4, verdict: 'misleading',
   summary: 'Komise si od provozovatelů vyžádala dokumenty o tom, jak nakládají s nahlášeným obsahem. Na odpověď mají čtyři týdny.',
   lastArticleAt: '2027-01-04T05:00:00Z', isRead: false, image: null, keywords: KEYWORDS, review: null,
-  articles: [{ title: 'Brusel si posvítil na sítě', url: 'https://a.test/1', source: 'ČT24', publishedAt: '2027-01-04T05:00:00Z' }],
+  articles: [ARTICLE],
 }
 
 test('scores are beside the verdict on a wide screen and below it on a phone', async ({ page }, info) => {
@@ -47,4 +49,35 @@ test('scores are beside the verdict on a wide screen and below it on a phone', a
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
   expect(problems).toEqual([])
+})
+
+test('keywords are below the article and its sources', async ({ page }, info) => {
+  await page.route('**/api/events/7', (route) => route.fulfill({ json: event }))
+
+  await page.goto('/udalost/7')
+  const keywords = page.getByRole('list', { name: 'Klíčová slova' })
+  await expect(keywords).toBeVisible()
+  await page.waitForTimeout(700)
+  await page.screenshot({ path: info.outputPath('detail-keywords.png'), fullPage: true })
+
+  const source = (await page.getByRole('link', { name: ARTICLE.title }).boundingBox())!
+  expect((await keywords.boundingBox())!.y).toBeGreaterThanOrEqual(source.y + source.height)
+})
+
+test('scores in the overview are in the line with the sources and leave the link clickable', async ({ page }, info) => {
+  await page.route('**/api/events', (route) => route.fulfill({ json: [event] }))
+  await page.route('**/api/events/7', (route) => route.fulfill({ json: event }))
+
+  await page.goto('/')
+  const scores = page.getByRole('list', { name: 'Hodnocení' })
+  await expect(scores.getByRole('listitem')).toHaveText([/Významnost 6,2 z 10/, /Míra senzace 3 z 10/, /Míra negativity 5,3 z 10/])
+  await page.waitForTimeout(700)
+  await page.screenshot({ path: info.outputPath('overview-scores.png') })
+
+  const box = (await scores.boundingBox())!
+  const sources = (await page.getByText('3 zdroje').boundingBox())!
+  if (info.project.name === 'desktop') expect(Math.abs(box.y - sources.y)).toBeLessThanOrEqual(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  await page.mouse.click(box.x + 10, box.y + box.height / 2)
+  await expect(page).toHaveURL(/\/udalost\/7$/)
 })

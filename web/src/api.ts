@@ -20,6 +20,8 @@ export interface EventSummary {
   summary: string
   category: string
   significance: number
+  sensationalism: number
+  negativity: number
   sourceCount: number
   articleCount: number
   verdict: Verdict | null
@@ -36,8 +38,6 @@ export interface Claim {
 }
 
 export interface EventDetail extends EventSummary {
-  sensationalism: number
-  negativity: number
   /** Missing in details cached before keywords were added. */
   keywords?: Keyword[]
   review: {
