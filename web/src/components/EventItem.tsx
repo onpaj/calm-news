@@ -1,8 +1,9 @@
-import type { MouseEvent } from 'react'
+import { useEffect, type MouseEvent } from 'react'
 import { Link } from 'react-router'
 import type { EventSummary } from '../api'
 import type { FromOverview } from '../eventOrder'
 import { categoryLabel, readLabel, sourceCount } from '../labels'
+import { useFinePointer } from '../useFinePointer'
 import { Moon, VerdictLabel } from './Moon'
 import { Thumbnail } from './Photo'
 import { ReadButton } from './ReadButton'
@@ -25,8 +26,17 @@ interface EventItemProps {
 export function EventItem({ event, isInSection, order, onToggleRead, onOpen, topicMemory }: EventItemProps) {
   const Title = isInSection ? 'h3' : 'h2'
   const topicActions = useTopicActions(event, topicMemory)
+  const hasFinePointer = useFinePointer()
   const { titleId } = topicActions
   const hasTopics = event.topics.length > 0
+  // Only one form of the actions: with a mouse they are buttons, and a finger on the same device gets those too.
+  const hasStrip = hasTopics && !hasFinePointer
+  const isStripLeftOpen = hasFinePointer && topicActions.state.step === 'menu'
+  const { close } = topicActions
+  // Otherwise the strip would be open again once the mouse is disconnected.
+  useEffect(() => {
+    if (isStripLeftOpen) close()
+  }, [isStripLeftOpen, close])
   // Opening the actions again would replace the confirmation and its way back.
   const canOpenActions = topicActions.state.step !== 'done'
   const toggleLabel = readLabel(event.isRead)
@@ -37,10 +47,10 @@ export function EventItem({ event, isInSection, order, onToggleRead, onOpen, top
     <Swipe
       label={toggleLabel}
       onSwipe={onToggleRead}
-      actions={hasTopics && <TopicChoices actions={topicActions} />}
-      isActionsOpen={topicActions.state.step === 'menu'}
+      actions={hasStrip && <TopicChoices actions={topicActions} />}
+      isActionsOpen={hasStrip && topicActions.state.step === 'menu'}
       onOpenActions={canOpenActions ? topicActions.open : undefined}
-      onCloseActions={topicActions.close}
+      onCloseActions={close}
     >
       <article className="group relative grid grid-cols-[2.5rem_minmax(0,1fr)_auto] py-6 lg:py-8">
         <div className={`pt-1.5 ${dimmed}`}>
@@ -68,8 +78,9 @@ export function EventItem({ event, isInSection, order, onToggleRead, onOpen, top
               <Scores event={event} isInline />
             </div>
             <ReadButton label={toggleLabel} isRead={event.isRead} describedBy={titleId} onClick={onToggleRead} />
-            {hasTopics && <TopicActions actions={topicActions} />}
+            {hasTopics && !hasFinePointer && <TopicActions actions={topicActions} hasButtons={false} />}
           </div>
+          {hasTopics && hasFinePointer && <TopicActions actions={topicActions} hasButtons />}
         </div>
         {/* Lets clicks through to the stretched link, which a dimmed thumbnail would cover. */}
         <div className={`pointer-events-none ${dimmed}`}>

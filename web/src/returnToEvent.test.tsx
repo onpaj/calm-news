@@ -6,6 +6,12 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App'
 import type { EventDetail, EventSummary, Profile } from './api'
 import { forgetOverview, isPlainClick, recallOverview, rememberOverview, type OverviewSnapshot } from './overviewMemory'
+import { stubPointer } from './testSupport'
+
+// With a mouse there are no swipes and no menu, see topicButtons.test.tsx.
+beforeEach(() => {
+  stubPointer(false)
+})
 
 const event: EventDetail & EventSummary = {
   id: 7, title: 'Vláda schválila rozpočet', summary: 'Shrnutí.', category: 'economy', significance: 7, sensationalism: 3, negativity: 5, sourceCount: 3, articleCount: 4,

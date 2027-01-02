@@ -47,18 +47,17 @@ None discussed.
 ## Constraints
 
 - Everything public in the repository is in English; texts of the web app are in Czech (`CLAUDE.md`).
-- Pull request #22 (`feature/desktop-topic-actions`) is open and also changes `EventItem.tsx`,
-  `TopicActions.tsx` and `topics.test.tsx`. It leaves `Swipe.tsx` and `useSwipe.ts` alone. Whichever
-  is merged second may have to resolve conflicts in the tests. It also adds `topicButtons.test.tsx`, where
-  "a finger on a device with a mouse opens no strip beside the buttons" drags to the right. Git will report
-  no conflict there, but after the swap that drag marks the event read, so it has to be turned to the left.
+- Pull request #22 (`feature/desktop-topic-actions`) was open when this was designed and was merged first.
+  It replaces the strip by buttons where the main pointer is a mouse, and leaves `Swipe.tsx` and
+  `useSwipe.ts` alone. Its test "a finger on a device with a mouse opens no strip beside the buttons"
+  dragged to the right; it is turned to the left here.
 
 ## Approaches
 
 1. **Mirror the gesture in place (chosen).** Swap the meaning of left and right in `useSwipe.ts`, with the
    signs that follow from it, and the sides of the two strips in `Swipe.tsx`. The public props, the names
-   and the structure stay. The diff is small, easy to check line by line, and stays clear of the files
-   pull request #22 changes, except the tests.
+   and the structure stay. The diff is small, easy to check line by line, and stays clear of the components
+   pull request #22 changes.
 2. **Name the swipes by what they do** (`read`, `open`, `back`) and multiply distances by one sign constant.
    The next swap would be one line, but nobody asks for one, and every reader of the gesture would have to
    translate through the sign.
@@ -83,8 +82,9 @@ None discussed.
   content of each stays fixed to the outer edge while the strip grows, so it is uncovered, not pushed in.
 - Both strips start 4 px lower than the item and end 4 px higher. Only the strip at the left edge, under the
   section heading, needs it, and that is now the read label; before, it was the actions.
-- The button "Více nebo méně takových" opens the same strip, so that one also appears at the right edge,
-  with a mouse too (until pull request #22 takes the strip away from the mouse).
+- The button "Více nebo méně takových" opens the same strip, so that one also appears at the right edge.
+- Where the main pointer is a mouse there is no strip, so a finger on such a device swipes right to toggle
+  read and a swipe to the left does nothing.
 - The actions stay after the content in the document, so the order of Tab does not change.
 - `Layout.tsx` stays as it is. Only content moved to the right can make the page scroll sideways, which is
   now the read swipe, and the comment there is still true.
@@ -106,5 +106,6 @@ Made by the agent that built this, while the owner was away.
 - The read strip gets the 4 px inset of the actions strip, found in a browser: without it the strip covered
   the descenders of the section heading. The actions strip keeps its own, for headings that reach that far.
 - Minor review findings about tests are left for later: the exact thresholds and a drag to the left on an
-  open strip have no test of their own, as before. More edits to `topics.test.tsx` would mean more conflicts
-  with pull request #22.
+  open strip have no test of their own, as before.
+- Pull request #22 was merged during this work, so `main` was merged into this branch and the one test that
+  relied on the old direction was turned here. The dated design of #22 stays as it is.

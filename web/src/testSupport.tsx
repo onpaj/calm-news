@@ -1,5 +1,5 @@
 // Setup shared by the test files of the app. Importing it also registers the cleanup after each test.
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, vi } from 'vitest'
 import { App } from './App'
@@ -33,6 +33,24 @@ export function open(path: string, routes: Record<string, Reply | (() => Promise
   vi.stubGlobal('scrollTo', vi.fn())
   render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
   return fetchMock
+}
+
+/** Sets whether the main pointer is a mouse. Without this, tests get the form for touch: jsdom has no matchMedia. Returns a function that changes the pointer while the page is open. */
+export function stubPointer(isFineAtFirst: boolean) {
+  let isFine = isFineAtFirst
+  const listeners = new Set<() => void>()
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    get matches() {
+      return query === '(pointer: fine)' && isFine
+    },
+    addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+  }))
+  return (next: boolean) =>
+    act(() => {
+      isFine = next
+      listeners.forEach((listener) => listener())
+    })
 }
 
 afterEach(() => {
