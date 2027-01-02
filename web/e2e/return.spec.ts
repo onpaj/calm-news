@@ -24,6 +24,8 @@ const events: EventSummary[] = Array.from({ length: EVENT_COUNT }, (_, index) =>
 
 const opened: EventDetail = {
   ...events[OPENED_ID - 1]!,
+  sensationalism: 3,
+  negativity: 5,
   review: {
     claims: [{ text: 'Opravu zaplatí kraj.', status: 'confirmed', sources: ['https://example.cz/kraj'] }],
     context: 'Most je uzavřený pro nákladní dopravu od loňského léta.',
