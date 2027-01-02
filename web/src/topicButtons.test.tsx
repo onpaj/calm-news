@@ -95,7 +95,7 @@ test('a finger on a device with a mouse opens no strip beside the buttons', asyn
   openTopics()
   await findButton(LESS)
   const article = screen.getByRole('article')
-  drag(article, [[320, 100], [420, 100]])
+  drag(article, [[280, 100], [180, 100]])
   expect(screen.getAllByRole('button', { name: LESS })).toHaveLength(1)
   expect(article.parentElement!.style.transform).toBe('')
 })
