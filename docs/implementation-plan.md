@@ -74,8 +74,8 @@ Tables in PostgreSQL, migrations through EF Core. Vectors have 512 dimensions (s
 | `keywords` + `article_keywords` | `keyword` (lemma, lower case), `kind` (`topic`, `person`, `org`, `place`) | For filtering and for queries through MCP. |
 | `clusters` | `id`, `first_seen_at`, `last_article_at`, `article_count`, `source_count`, `significance`, `sensationalism`, `negativity`, `categories jsonb`, `neutral_title`, `review_status`, `review_count`, `centroid vector(512)` | Aggregates are recalculated whenever an article is added. |
 | `cluster_reviews` | `id`, `cluster_id`, `verdict`, `summary`, `context`, `claims jsonb`, `sources jsonb`, `primary_source_url`, `hype_score`, `confidence`, `unknowns`, `model`, `prompt_version`, `created_at`, `input_tokens`, `output_tokens`, `search_count` | The history of reviews is kept; the last one applies. |
-| `profiles` | `id` (random UUID), `name`, `thresholds jsonb`, `digest_email`, `digest_hour`, `created_at` | `thresholds` holds the thresholds by category, the global minimum significance and the reader's order of categories. |
-| `invites` | `token`, `note`, `created_at`, `revoked_at` | Invitation links. |
+| `profiles` | `id` (random UUID), `name`, `thresholds jsonb`, `digest_email`, `digest_hour`, `created_at`, `is_admin`, `admin_id` (unique), `invite_token` | `thresholds` holds the thresholds by category, the global minimum significance and the reader's order of categories. `id` is also the access key; `admin_id` names the reader to the admin and opens nothing. `invite_token` is empty when the origin is unknown. |
+| `invites` | `token`, `note`, `created_at`, `revoked_at`, `uses`, `email`, `sent_at` | Invitation links. `email` is erased when the invitation is first accepted or is revoked; `sent_at` is when Azure last accepted the e-mail. |
 | `event_reads` | `profile_id`, `cluster_id`, `verdict`, `read_at` | What a reader marked as read, with the label they saw. |
 | `topic_preferences` | `profile_id`, `keyword`, `level`, `updated_at` | What a reader asked to see more or less of, one level per keyword. |
 | `digests` | `id`, `profile_id`, `date`, `cluster_ids`, `sent_at` | Prevents sending twice and repeating events. |
@@ -202,10 +202,16 @@ Size estimate: about 1,000–1,500 articles a day, so up to 45,000 rows in the 3
 | POST | `/api/events/{id}/preference` | Asks for more or less of the event: `{ "direction": "more" \| "less" }` moves the level of each of its topics by one and returns the new levels. |
 | GET | `/api/profile/topics` | Every topic level of the profile. |
 | DELETE | `/api/profile/topics?keyword` | Forgets one keyword, or all of them without the parameter. |
-| GET / PUT | `/api/profile` | Thresholds and digest settings. |
+| GET / PUT | `/api/profile` | Thresholds and digest settings. The answer also says `isAdmin`, which cannot be changed here. |
 | POST | `/api/invites/{token}/accept` | Creates a profile and sets a cookie. |
 | GET | `/feed.xml` | RSS output. |
-| GET | `/api/admin/status` | State of the sources, queues, today's usage (only with the admin key). |
+| GET | `/api/admin/status` | State of the sources, queues, today's usage. Like all of `/api/admin/*` except `admins`, it needs the admin key or the cookie of an admin profile; a bearer token is not enough. |
+| GET / POST | `/api/admin/invites` | Lists the invitations, or creates one: `{ "note", "email" }`, and with `email` it is also sent there. |
+| POST | `/api/admin/invites/{token}/send` | Sends the invitation again. |
+| DELETE | `/api/admin/invites/{token}` | Revokes the invitation and erases its address. |
+| GET | `/api/admin/profiles` | Lists the readers, named by `adminId`. |
+| DELETE | `/api/admin/profiles/{adminId}?revokeInvite=true` | Removes a reader, optionally revoking their invitation. An admin cannot be removed. |
+| PUT | `/api/admin/admins` | `{ "accessKey", "isAdmin" }` makes a profile an admin or clears it (only with the admin key). |
 | POST | `/mcp` | MCP server (phase 5). |
 
 DTOs are classes, not records, because of the OpenAPI client generator.

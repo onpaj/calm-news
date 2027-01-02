@@ -39,13 +39,22 @@ Invitations and readers are managed in the web app at `/admin`, which an admin p
 
 The page creates, lists and revokes invitations, and lists and removes readers. An invitation can be given an e-mail address and is then sent there. "odesláno" means that Azure accepted the e-mail, not that it was delivered: when it does not arrive, copy the link and send it another way.
 
+The Azure-managed e-mail domain sends at most 5 e-mails a minute and 10 an hour, and invitations share this limit with the digests. An invitation e-mail which Azure does not take within 10 seconds (`Email__InviteSendTimeoutSeconds`) is reported as not sent; the invitation stays, so copy its link.
+
 An invitation can be used five times, or until you revoke it. Whoever has already used it keeps their access. Removing a reader deletes their profile and settings, and by default also revokes their invitation. An admin cannot be removed; clear the flag first.
 
 ### Admin profiles
 
 Only the admin key can make a profile an admin or clear it, not the page and not another admin. You need the access key of the profile: in Settings, "Ukázat odkazy" shows the link for another device, and the key is the part after `#`.
 
-From then on the profile's device link, RSS address and MCP `Authorization` header are admin credentials, because each of them contains the access key. Keep them like the admin key. The admin API accepts only the cookie of the admin profile or the admin key: a bearer token alone does not open it. If one of those values leaks, clear the flag. The profile keeps the same access key, so do not make it an admin again.
+From then on the profile's device link, RSS address and MCP `Authorization` header are admin credentials, because each of them contains the access key. Keep them like the admin key. The admin API accepts only the cookie of the admin profile or the admin key: a bearer token alone does not open it. If one of those values leaks, clear the flag. Whoever had the value may have invited others in the meantime, so also:
+
+1. Revoke the invitations which still work.
+2. Check the list of readers for ones you do not know, and remove them.
+3. Remove the profile whose value leaked: its key still opens it as a reader.
+4. Make a new profile admin.
+
+The commands for all of this are below.
 
 ### With the admin key
 
