@@ -31,7 +31,7 @@ react-router, Tailwind 4, Vitest with Testing Library, Playwright.
 - Tests first: write the failing test, see it fail, then implement. `dotnet format --verify-no-changes`
   and `npm run build` must pass, as in CI.
 - Commits are conventional (`feat:`, `test:`, `docs:`), in English, and end with
-  `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`.
+  a `Co-Authored-By` line naming the model that wrote the commit.
 - Code style: small focused files, no mutation of shared objects in the web code, named constants
   instead of magic numbers, errors handled and never swallowed silently.
 - Commands: backend `dotnet build && dotnet test` (needs Docker); one class:
@@ -56,7 +56,7 @@ Each line has its test in the task named at its end.
 ## Task 1: Data
 
 **Files:** modify `src/CalmNews.Infrastructure/Data/Entities.cs`, `CalmDbContext.cs`; create the
-migration `AdminPage` with `dotnet ef migrations add AdminPage --project src/CalmNews.Infrastructure`
+migration `AdminPage` with `dotnet ef migrations add AdminPage --project src/CalmNews.Infrastructure --startup-project src/CalmNews.Api --output-dir Data/Migrations`
 (tool: `dotnet tool restore`); test `tests/CalmNews.Tests/Integration/AdminMigrationTests.cs`.
 
 **Produces:**
