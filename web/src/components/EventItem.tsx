@@ -28,7 +28,7 @@ export function EventItem({ event, isInSection, order, onToggleRead, onOpen }: E
 
   return (
     <SwipeLeft label={toggleLabel} onSwipe={onToggleRead}>
-      <article className="group relative grid grid-cols-[2.5rem_minmax(0,1fr)_auto] py-6">
+      <article className="group relative grid grid-cols-[2.5rem_minmax(0,1fr)_auto] py-6 lg:py-8">
         <div className={`pt-1.5 ${dimmed}`}>
           <Moon verdict={event.verdict} />
         </div>

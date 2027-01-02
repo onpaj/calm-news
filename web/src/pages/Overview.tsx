@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { useLocation } from 'react-router'
 import { api, type EventSummary } from '../api'
+import { CategoryNav, sectionId } from '../components/CategoryNav'
 import { EventItem } from '../components/EventItem'
 import { InstallDialog, InstallLine } from '../components/Install'
 import { Loading, Problem } from '../components/Layout'
@@ -11,6 +12,8 @@ import { useReadToggles } from '../useReadToggles'
 import { withTransition } from '../viewTransition'
 
 const STAGGER_MS = 45
+/** Events further down enter together, so that a jump to a category does not land on an empty place. */
+const MAX_STAGGERED = 8
 
 interface EventListProps {
   events: EventSummary[]
@@ -66,7 +69,8 @@ export function Overview() {
   }
 
   return (
-    <>
+    // The space on the left is for the list of categories.
+    <div className="lg:pl-52">
       <h1 ref={titleRef} className="mt-6 font-serif text-4xl leading-tight first-letter:uppercase sm:text-5xl">{longDate(new Date())}</h1>
       <form
         role="search"
@@ -115,24 +119,27 @@ export function Overview() {
           Nepodařilo se to uložit. Zkus to znovu.
         </p>
       )}
-      {error ? (
-        <Problem error={error} />
-      ) : events ? (
-        <EventList
-          events={events}
-          isFiltered={isFiltered}
-          hasLoaded={data!.length > 0}
-          onToggleRead={(event) => withTransition(() => read.toggle(event))}
-          onOpen={remember}
-          isRestored={isRestored}
-          endRef={endRef}
-        />
-      ) : (
-        <Loading />
-      )}
-      {data && !isFiltered && <InstallLine nextFocus={endRef} />}
+      {/* The list of categories stays in view along all of this. */}
+      <div className="relative">
+        {error ? (
+          <Problem error={error} />
+        ) : events ? (
+          <EventList
+            events={events}
+            isFiltered={isFiltered}
+            hasLoaded={data!.length > 0}
+            onToggleRead={(event) => withTransition(() => read.toggle(event))}
+            onOpen={remember}
+            isRestored={isRestored}
+            endRef={endRef}
+          />
+        ) : (
+          <Loading />
+        )}
+        {data && !isFiltered && <InstallLine nextFocus={endRef} />}
+      </div>
       {data && !isFiltered && <InstallDialog />}
-    </>
+    </div>
   )
 }
 
@@ -147,6 +154,7 @@ function EventList({ events, isFiltered, hasLoaded, endRef, ...listProps }: Even
     )
   }
 
+  const groups = isFiltered ? [] : sections(events)
   return (
     <>
       {isFiltered ? (
@@ -156,7 +164,12 @@ function EventList({ events, isFiltered, hasLoaded, endRef, ...listProps }: Even
           ))}
         </ol>
       ) : (
-        sections(events).map((section) => <CategorySection key={section.category} {...section} {...rowProps} />)
+        <>
+          <CategoryNav categories={groups.map(({ category }) => category)} />
+          {groups.map((section) => (
+            <CategorySection key={section.category} {...section} {...rowProps} />
+          ))}
+        </>
       )}
       <footer className="mt-6 border-t border-ink pt-5 text-center font-serif text-lg text-slate" style={{ viewTransitionName: 'end' }}>
         <p ref={endRef} tabIndex={-1}>
@@ -189,8 +202,8 @@ type RowProps = Pick<EventListProps, 'onToggleRead' | 'onOpen' | 'isRestored'> &
 function CategorySection({ category, start, events, ...rowProps }: Section & RowProps) {
   const titleId = useId()
   return (
-    <section aria-labelledby={titleId} className="mt-14 border-t-4 border-deep pt-3" style={{ viewTransitionName: `section-${category}` }}>
-      <h2 id={titleId} className="font-serif text-3xl font-semibold text-deep sm:text-4xl">
+    <section id={sectionId(category)} aria-labelledby={titleId} className="mt-14 scroll-mt-8 border-t-4 border-deep pt-3 lg:mt-20" style={{ viewTransitionName: `section-${category}` }}>
+      <h2 id={titleId} tabIndex={-1} className="font-serif text-3xl font-semibold text-deep sm:text-4xl">
         {categoryLabel(category)}
       </h2>
       <ol>
@@ -213,7 +226,7 @@ function EventRow({ event, index, isInSection, order, isRestored, onToggleRead, 
   return (
     <li
       className={isRestored ? undefined : 'rise'}
-      style={{ animationDelay: isRestored ? undefined : `${index * STAGGER_MS}ms`, viewTransitionName: `event-${event.id}` }}
+      style={{ animationDelay: isRestored ? undefined : `${Math.min(index, MAX_STAGGERED) * STAGGER_MS}ms`, viewTransitionName: `event-${event.id}` }}
     >
       <EventItem event={event} isInSection={isInSection} order={order} onToggleRead={() => onToggleRead(event)} onOpen={onOpen} />
     </li>
