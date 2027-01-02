@@ -22,7 +22,9 @@ export function DetailActions({ event, failedId, onToggleRead, onStep }: DetailA
   const navigate = useNavigate()
   const { previous, next } = neighbours(state?.order, event.id)
   // An event just read is done with; one returned to unread is not.
-  const toggleRead = () => {
+  const toggleRead = (click: MouseEvent) => {
+    // The button of the next event is in the same place, so a double click would mark that one too.
+    if (!event.isRead && click.detail > 1) return
     onToggleRead()
     if (event.isRead || next === undefined) return
     onStep()

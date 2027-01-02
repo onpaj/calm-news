@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -288,4 +288,14 @@ test('mark saved later does not hide that an earlier one was refused', async () 
   await saved.settle()
 
   expect(screen.getByRole('alert').textContent).toContain('u jiné události')
+})
+test('second click of a double click does not mark the next event', async () => {
+  const { sent } = open('/', { 'PUT /api/events/7/read': [204, null], 'PUT /api/events/8/read': [204, null] })
+  await openEvent(first)
+  await press('Přečteno')
+  await title(second)
+  fireEvent.click(screen.getByRole('button', { name: 'Přečteno' }), { detail: 2 })
+
+  expect(sent('PUT')).toHaveLength(1)
+  expect(await title(second)).toBeTruthy()
 })
