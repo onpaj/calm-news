@@ -81,10 +81,12 @@ public static class InviteAdminEndpoints
     }
 
     private static async Task<IResult> RevokeAsync(string token, CalmDbContext db, TimeProvider time, CancellationToken ct) =>
+        await RevokeInviteAsync(db, token, time.GetUtcNow(), ct) ? Results.NoContent() : Results.NotFound();
+
+    /// <summary>Also erases the address. False when there is no such invitation left to revoke.</summary>
+    internal static async Task<bool> RevokeInviteAsync(CalmDbContext db, string token, DateTimeOffset now, CancellationToken ct) =>
         await db.Invites.Where(i => i.Token == token && i.RevokedAt == null)
             .ExecuteUpdateAsync(s => s
-                .SetProperty(i => i.RevokedAt, time.GetUtcNow())
-                .SetProperty(i => i.Email, (string?)null), ct) == 1
-            ? Results.NoContent()
-            : Results.NotFound();
+                .SetProperty(i => i.RevokedAt, now)
+                .SetProperty(i => i.Email, (string?)null), ct) == 1;
 }

@@ -15,6 +15,7 @@ public static class AdminEndpoints
         admin.MapGet("/status", StatusAsync);
         admin.MapPost("/jobs/{name}", RunJob);
         admin.MapInviteAdmin();
+        admin.MapReaderAdmin();
         // Outside the group: an admin profile must not be able to make other admins.
         app.MapPut("/api/admin/admins", SetAdminAsync).AddEndpointFilter(Access.RequireAdminKey);
     }

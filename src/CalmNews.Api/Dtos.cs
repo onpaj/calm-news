@@ -215,3 +215,16 @@ public class InviteDto
         IsSent = isSent,
     };
 }
+
+/// <summary>A reader as the admin sees them, without anything that opens the profile.</summary>
+public class AdminProfileDto
+{
+    public Guid AdminId { get; set; }
+    public string Name { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+    public bool IsAdmin { get; set; }
+
+    /// <summary>The invitation the reader came from; null, as is the note, when unknown.</summary>
+    public string? InviteToken { get; set; }
+    public string? InviteNote { get; set; }
+}

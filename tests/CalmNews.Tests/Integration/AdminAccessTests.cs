@@ -21,6 +21,8 @@ public sealed class AdminAccessTests(Postgres postgres) : IAsyncDisposable
         { "POST", "/api/admin/invites" },
         { "POST", "/api/admin/invites/x/send" },
         { "DELETE", "/api/admin/invites/x" },
+        { "GET", "/api/admin/profiles" },
+        { "DELETE", "/api/admin/profiles/x" },
     };
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
