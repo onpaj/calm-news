@@ -2,6 +2,10 @@ import { expect, test, type Page } from '@playwright/test'
 
 const ADMIN_KEY = process.env.E2E_ADMIN_KEY ?? 'e2e'
 
+/** A browser may or may not offer installing the app; this test is about the rest. */
+const ignoreInstallEvent = (page: Page) =>
+  page.addInitScript(() => window.addEventListener('beforeinstallprompt', (event) => event.stopImmediatePropagation(), true))
+
 /** Names of the categories in Settings, from the top. */
 const rowLabels = async (page: Page) =>
   (await page.getByRole('button', { name: /^Posunout .* výš$/ }).evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')!)))
@@ -12,10 +16,12 @@ test('reader accepts an invitation, changes settings and comes back from another
   const problems: string[] = []
   page.on('console', (message) => message.type() === 'error' && problems.push(message.text()))
 
+  await ignoreInstallEvent(page)
   await page.goto(`/pozvanka/${invite.token}`)
   await page.screenshot({ path: info.outputPath('pozvanka.png') })
   await page.getByRole('button', { name: 'Otevřít přehled' }).click()
   await expect(page).toHaveURL('/')
+  await expect(page.getByText(/^calm-news (local|\d+\.\d+\.\d+)$/)).toBeVisible()
   await expect(page.getByText(/To je vše podstatné|nestalo nic/)).toBeVisible()
   await page.waitForTimeout(1000)
   await page.screenshot({ path: info.outputPath('prehled.png'), fullPage: true })
@@ -69,6 +75,7 @@ test('reader accepts an invitation, changes settings and comes back from another
   const link = (await page.getByText(/\/profil#/).textContent())!
 
   const phone = await (await browser.newContext({ baseURL: info.project.use.baseURL })).newPage()
+  await ignoreInstallEvent(phone)
   await phone.goto(link)
   await phone.getByRole('button', { name: 'Otevřít přehled' }).click()
   await expect(phone).toHaveURL('/')

@@ -1,6 +1,19 @@
 export type Verdict = 'confirmed' | 'single_source' | 'developing' | 'disputed' | 'misleading' | 'likely_false'
 export type ClaimStatus = 'confirmed' | 'reported' | 'disputed' | 'speculation'
 
+export type KeywordKind = 'topic' | 'person' | 'org' | 'place'
+
+export interface Keyword {
+  text: string
+  kind: KeywordKind
+}
+
+export interface EventImage {
+  url: string
+  source: string
+  articleUrl: string
+}
+
 export interface EventSummary {
   id: number
   title: string
@@ -14,6 +27,8 @@ export interface EventSummary {
   isRead: boolean
   /** The keywords that "more" and "less" would move. */
   topics: string[]
+  /** Missing in lists cached before photos were added. */
+  image?: EventImage | null
 }
 
 export interface Claim {
@@ -24,6 +39,10 @@ export interface Claim {
 
 /** The detail of an event comes without its topics. */
 export interface EventDetail extends Omit<EventSummary, 'topics'> {
+  sensationalism: number
+  negativity: number
+  /** Missing in details cached before keywords were added. */
+  keywords?: Keyword[]
   review: {
     claims: Claim[]
     context: string

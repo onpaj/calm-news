@@ -59,6 +59,10 @@ namespace CalmNews.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("fetched_at");
 
+                    b.Property<string>("ImageUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("image_url");
+
                     b.Property<string>("LastError")
                         .HasColumnType("text")
                         .HasColumnName("last_error");
@@ -508,6 +512,10 @@ namespace CalmNews.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("feed_url");
+
+                    b.Property<bool>("HasTinyImages")
+                        .HasColumnType("boolean")
+                        .HasColumnName("has_tiny_images");
 
                     b.Property<string>("Language")
                         .IsRequired()

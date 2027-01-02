@@ -1,9 +1,14 @@
-import type { ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import type { MouseEvent, ReactNode } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api, ApiError, type EventDetail } from '../api'
+import { ExternalLink } from '../components/ExternalLink'
+import { Keywords } from '../components/Keywords'
 import { Loading, Problem } from '../components/Layout'
 import { Moon, VerdictLabel } from '../components/Moon'
-import { CATEGORIES, CLAIMS, hostOf, isWebLink, shortTime, sourceCount, VERDICTS } from '../labels'
+import { DetailPhoto } from '../components/Photo'
+import { Scores } from '../components/Scores'
+import { CATEGORIES, CLAIMS, hostOf, shortTime, sourceCount, VERDICTS } from '../labels'
+import { isPlainClick } from '../overviewMemory'
 import { useLoad } from '../useLoad'
 
 const NOT_FOUND = 404
@@ -19,23 +24,36 @@ export function Detail() {
 
 function Event({ event }: { event: EventDetail }) {
   const { review } = event
+  const location = useLocation()
+  const navigate = useNavigate()
+  // Back in history, so that the overview is the one the reader left.
+  const back = (click: MouseEvent) => {
+    if (!location.state?.fromOverview || !isPlainClick(click)) return
+    click.preventDefault()
+    void navigate(-1)
+  }
   return (
     <article className="rise mt-6">
       <p className="text-sm text-slate">
-        <Link to="/" className="underline underline-offset-4">
+        <Link to="/" onClick={back} className="underline underline-offset-4">
           Přehled
         </Link>{' '}
         / {CATEGORIES[event.category] ?? 'Ostatní'}
       </p>
       <h1 className="mt-4 font-serif text-3xl leading-tight text-balance sm:text-4xl">{event.title}</h1>
-      <div className="mt-5 flex items-start gap-3">
-        <Moon verdict={event.verdict} size={28} />
-        <p className="text-sm">
-          <VerdictLabel verdict={event.verdict} /> · {sourceCount(event.sourceCount)}
-          <br />
-          <span className="text-slate">{VERDICTS[event.verdict ?? 'none'].hint}</span>
-        </p>
+      <div className="mt-5 grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-8">
+        <div className="flex items-start gap-3">
+          <Moon verdict={event.verdict} size={28} />
+          <p className="text-sm">
+            <VerdictLabel verdict={event.verdict} /> · {sourceCount(event.sourceCount)}
+            <br />
+            <span className="text-slate">{VERDICTS[event.verdict ?? 'none'].hint}</span>
+          </p>
+        </div>
+        <Scores event={event} />
       </div>
+      <Keywords keywords={event.keywords} />
+      <DetailPhoto image={event.image} />
       <p className="mt-6 font-serif text-lg leading-relaxed">{event.summary}</p>
       {review && (
         <>
@@ -84,15 +102,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="mb-2 font-serif text-xl">{title}</h2>
       {children}
     </section>
-  )
-}
-
-function ExternalLink({ url, children }: { url: string; children: ReactNode }) {
-  if (!isWebLink(url)) return <>{children}</>
-  return (
-    <a href={url} target="_blank" rel="noreferrer" className="text-deep underline decoration-line underline-offset-4 hover:decoration-deep">
-      {children}
-    </a>
   )
 }
 

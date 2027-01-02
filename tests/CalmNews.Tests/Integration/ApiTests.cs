@@ -115,6 +115,39 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
         Assert.Equal(["economy", "economy", "economy", "sport"], (await ListAsync(client, "/api/events")).Select(e => e.Item1));
     }
 
+    private async Task<JsonNode> DetailOfFloodsAsync(Func<Task>? beforeReading = null)
+    {
+        var earlier = _app.World.Now.AddHours(-2);
+        _app.World.Publish("ct24", "Povodně", 0, 8, at: earlier, keywords: [("Praha", "place"), ("DSA", "org")]);
+        _app.World.Publish("novinky", "Velká voda", 0, 8, at: earlier.AddHours(1), keywords: [("dsa", "org"), ("povodeň", "topic")]);
+        await _app.Pipeline.CollectAsync(Ct);
+        if (beforeReading is not null) await beforeReading();
+        var (client, _) = await ReaderAsync();
+        var id = (long)Assert.Single((await GetAsync(client, "/api/events"))!.AsArray())!["id"]!;
+        return (await GetAsync(client, $"/api/events/{id}"))!;
+    }
+
+    private static IEnumerable<(string, string)> Keywords(JsonNode detail) =>
+        detail["keywords"]!.AsArray().Select(k => ((string)k!["text"]!, (string)k["kind"]!));
+
+    [Fact]
+    public async Task Detail_has_the_keywords_of_all_articles_in_their_original_spelling()
+    {
+        var detail = await DetailOfFloodsAsync();
+
+        Assert.Equal([("DSA", "org"), ("Praha", "place"), ("povodeň", "topic")], Keywords(detail));
+    }
+
+    [Fact]
+    public async Task Detail_without_the_score_of_one_article_has_the_keywords_of_the_others()
+    {
+        var detail = await DetailOfFloodsAsync(() => _app.ChangeAsync(db =>
+            db.ArticleScores.Remove(db.ArticleScores.Single(s => db.Articles.Any(a => a.Id == s.ArticleId && a.Title == "Velká voda")))));
+
+        Assert.Equal(2, detail["articles"]!.AsArray().Count);
+        Assert.Equal([("Praha", "place"), ("DSA", "org")], Keywords(detail));
+    }
+
     [Fact]
     public async Task Detail_shows_review_with_claims_and_original_articles()
     {
@@ -480,6 +513,64 @@ public sealed class ApiTests(Postgres postgres) : IAsyncDisposable
         };
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await _app.CreateClient().SendAsync(request, Ct)).StatusCode);
+    }
+
+    private async Task PublishWithPhotosAsync()
+    {
+        var at = _app.World.Now;
+        _app.World.Publish("irozhlas", "Povodně na Moravě", 0, 8, at: at.AddHours(-3), image: "https://i.test/tiny.jpg");
+        _app.World.Publish("ct24", "Povodně", 0.05, 8, at: at.AddHours(-2));
+        _app.World.Publish("novinky", "Velká voda", 0.1, 8, at: at.AddHours(-1), image: "https://i.test/large.jpg");
+        await _app.Pipeline.CollectAsync(Ct);
+    }
+
+    [Fact]
+    public async Task Event_has_the_same_photo_in_the_list_and_in_the_detail()
+    {
+        await PublishWithPhotosAsync();
+        var (client, _) = await ReaderAsync();
+
+        var listed = Assert.Single((await GetAsync(client, "/api/events"))!.AsArray())!;
+        var detail = (await GetAsync(client, $"/api/events/{listed["id"]}"))!;
+
+        Assert.Equal("https://i.test/large.jpg", (string?)listed["image"]!["url"]);
+        Assert.Equal("Novinky.cz", (string?)listed["image"]!["source"]);
+        Assert.StartsWith("https://www.novinky.cz/", (string?)listed["image"]!["articleUrl"]);
+        Assert.True(JsonNode.DeepEquals(listed["image"], detail["image"]));
+    }
+
+    [Fact]
+    public async Task Mcp_returns_the_photo_of_an_event()
+    {
+        await PublishWithPhotosAsync();
+        var (_, key) = await ReaderAsync();
+        var client = _app.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", key);
+
+        var (_, top) = await McpAsync(client, "tools/call", new { name = "top_events", arguments = new { } });
+
+        Assert.Contains("https://i.test/large.jpg", top);
+        Assert.DoesNotContain("https://i.test/tiny.jpg", top);
+    }
+
+    [Fact]
+    public async Task Event_without_a_photo_says_so()
+    {
+        await PublishAsync();
+        var (client, _) = await ReaderAsync();
+
+        var listed = (await GetAsync(client, "/api/events"))![0]!.AsObject();
+        Assert.True(listed.ContainsKey("image"));
+        Assert.Null(listed["image"]);
+    }
+
+    [Fact]
+    public async Task Pages_may_show_pictures_from_https_only()
+    {
+        using var response = await _app.CreateClient().GetAsync("/health", Ct);
+
+        Assert.Contains("img-src 'self' data: https:;", Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+        Assert.Equal("no-referrer", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
     }
 
     [Fact]

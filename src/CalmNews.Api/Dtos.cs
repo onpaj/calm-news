@@ -1,5 +1,7 @@
+using CalmNews.Core.Articles;
 using CalmNews.Core.Profiles;
 using CalmNews.Core.Review;
+using CalmNews.Core.Triage;
 using CalmNews.Infrastructure.Data;
 using CalmNews.Infrastructure.Pipeline;
 
@@ -19,10 +21,11 @@ public class EventSummaryDto
     public Verdict? Verdict { get; set; }
     public DateTimeOffset FirstSeenAt { get; set; }
     public DateTimeOffset LastArticleAt { get; set; }
+    public ImageDto? Image { get; set; }
 
-    public static EventSummaryDto From(Cluster c) => Fill(new EventSummaryDto(), c);
+    public static EventSummaryDto From(Cluster c, ArticlePhoto? photo) => Fill(new EventSummaryDto(), c, photo);
 
-    protected static T Fill<T>(T dto, Cluster c) where T : EventSummaryDto
+    protected static T Fill<T>(T dto, Cluster c, ArticlePhoto? photo) where T : EventSummaryDto
     {
         dto.Id = c.Id;
         dto.Title = c.NeutralTitle;
@@ -36,6 +39,7 @@ public class EventSummaryDto
         dto.Verdict = c.Verdict;
         dto.FirstSeenAt = c.FirstSeenAt;
         dto.LastArticleAt = c.LastArticleAt;
+        dto.Image = photo is null ? null : ImageDto.From(photo);
         return dto;
     }
 }
@@ -48,9 +52,9 @@ public class ListedEventDto : EventSummaryDto
     /// <summary>The keywords that "more" or "less" of this event would move.</summary>
     public List<string> Topics { get; set; } = [];
 
-    public static ListedEventDto From(Cluster c, bool isRead, IEnumerable<EventKeyword> keywords)
+    public static ListedEventDto From(Cluster c, bool isRead, ArticlePhoto? photo, IEnumerable<EventKeyword> keywords)
     {
-        var dto = Fill(new ListedEventDto(), c);
+        var dto = Fill(new ListedEventDto(), c, photo);
         dto.IsRead = isRead;
         dto.Topics = [.. TopicPreferences.Topics(keywords)];
         return dto;
@@ -62,16 +66,32 @@ public class EventDetailDto : EventSummaryDto
     public ReviewDto? Review { get; set; }
     public List<ArticleDto> Articles { get; set; } = [];
 
-    public static EventDetailDto From(Cluster cluster, IEnumerable<ArticleEntity> articles, ClusterReview? review)
+    /// <summary>The most shared first.</summary>
+    public List<KeywordDto> Keywords { get; set; } = [];
+
+    /// <param name="articles">With their scores, the earliest first.</param>
+    public static EventDetailDto From(Cluster cluster, IReadOnlyList<ArticleEntity> articles, ClusterReview? review, ArticlePhoto? photo)
     {
-        var dto = Fill(new EventDetailDto(), cluster);
+        var dto = Fill(new EventDetailDto(), cluster, photo);
         dto.Review = review is null ? null : ReviewDto.From(review);
         dto.Articles = [.. articles.Select(a => new ArticleDto
         {
             Title = a.Title, Url = a.UrlCanonical, Source = a.Source.Name, PublishedAt = a.PublishedAt,
         })];
+        dto.Keywords = [.. KeywordMerge.Merge(articles.Select(a => a.Score).OfType<ArticleScore>().Select(s => s.Value.Keywords))
+            .Select(k => new KeywordDto { Text = k.Text, Kind = k.Kind })];
         return dto;
     }
+}
+
+/// <summary>A photo on the publisher's own address, with its credit and the article it comes from.</summary>
+public class ImageDto
+{
+    public string Url { get; set; } = "";
+    public string Source { get; set; } = "";
+    public string ArticleUrl { get; set; } = "";
+
+    public static ImageDto From(ArticlePhoto photo) => new() { Url = photo.Url, Source = photo.Source, ArticleUrl = photo.ArticleUrl };
 }
 
 public class ReviewDto
@@ -111,6 +131,12 @@ public class ArticleDto
     public string Url { get; set; } = "";
     public string Source { get; set; } = "";
     public DateTimeOffset PublishedAt { get; set; }
+}
+
+public class KeywordDto
+{
+    public string Text { get; set; } = "";
+    public KeywordKind Kind { get; set; }
 }
 
 public class ReadMarkDto

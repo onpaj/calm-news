@@ -7,4 +7,5 @@ public record Article(
     string Title,
     string Perex,
     DateTimeOffset PublishedAt,
-    IReadOnlyList<string> RssCategories);
+    IReadOnlyList<string> RssCategories,
+    string? ImageUrl = null);

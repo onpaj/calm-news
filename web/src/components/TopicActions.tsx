@@ -4,7 +4,7 @@ import { ACTIONS_CONTROL } from './useSwipe'
 import { useTopicFocus } from './useTopicFocus'
 
 /** A text button in the metadata line of an event. Above the stretched link, otherwise a click would open the detail. */
-export const META_BUTTON_CLASS = 'relative z-10 cursor-pointer py-1 text-ink underline decoration-line underline-offset-4 hover:decoration-ink'
+const META_BUTTON_CLASS = 'relative z-10 cursor-pointer py-1 text-ink underline decoration-line underline-offset-4 hover:decoration-ink'
 
 const DONE_PREFIXES: Record<Direction, string> = { more: 'Příště více', less: 'Příště méně' }
 

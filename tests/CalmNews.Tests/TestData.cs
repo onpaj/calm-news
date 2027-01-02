@@ -16,21 +16,20 @@ internal static class TestData
         DateTimeOffset? publishedAt = null) =>
         new(url, source, title, perex, publishedAt ?? Day, []);
 
-    public static JsonObject TriageJson(
-        double significance = 5, string mainCategory = "economy", (string Keyword, string Kind)[]? keywords = null) => new()
-        {
-            ["categories"] = new JsonObject(TriageCategories.All.Select(c =>
-                KeyValuePair.Create<string, JsonNode?>(c, c == mainCategory ? 0.9 : 0.1))),
-            ["significance"] = significance,
-            ["sensationalism"] = 2,
-            ["negativity"] = 3,
-            ["content_type"] = "news",
-            ["geo_scope"] = "cz",
-            ["keywords"] = new JsonArray([.. (keywords ?? [("rozpočet", "topic")])
-            .Select(k => (JsonNode)new JsonObject { ["keyword"] = k.Keyword, ["kind"] = k.Kind })]),
-            ["neutral_title"] = "Vláda schválila rozpočet",
-            ["one_line_summary"] = "Vláda schválila návrh rozpočtu.",
-        };
+    public static JsonObject TriageJson(double significance = 5, string mainCategory = "economy", (string Keyword, string Kind)[]? keywords = null) => new()
+    {
+        ["categories"] = new JsonObject(TriageCategories.All.Select(c =>
+            KeyValuePair.Create<string, JsonNode?>(c, c == mainCategory ? 0.9 : 0.1))),
+        ["significance"] = significance,
+        ["sensationalism"] = 2,
+        ["negativity"] = 3,
+        ["content_type"] = "news",
+        ["geo_scope"] = "cz",
+        ["keywords"] = new JsonArray([.. (keywords ?? [("rozpočet", "topic")]).Select(k =>
+            (JsonNode)new JsonObject { ["keyword"] = k.Keyword, ["kind"] = k.Kind })]),
+        ["neutral_title"] = "Vláda schválila rozpočet",
+        ["one_line_summary"] = "Vláda schválila návrh rozpočtu.",
+    };
 
     public static TriageScore Score(double significance = 5, string mainCategory = "economy", double sensationalism = 2) =>
         TriageScore.Parse(TriageJson(significance, mainCategory).ToJsonString()) with { Sensationalism = sensationalism };

@@ -21,6 +21,9 @@ public class Source
     public string? LastError { get; set; }
     public int ErrorsInRow { get; set; }
     public DateTimeOffset? SkipUntil { get; set; }
+
+    /// <summary>The feed only has thumbnails, too small to show beside an event.</summary>
+    public bool HasTinyImages { get; set; }
 }
 
 public class ArticleEntity
@@ -32,6 +35,7 @@ public class ArticleEntity
     public required string Title { get; set; }
     public required string Perex { get; set; }
     public string[] RssCategories { get; set; } = [];
+    public string? ImageUrl { get; set; }
     public DateTimeOffset PublishedAt { get; set; }
     public DateTimeOffset FetchedAt { get; set; }
 

@@ -1,10 +1,12 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, type Profile, type Thresholds } from '../api'
 import { fullOrder, move } from '../categoryOrder'
 import { ExplainedFieldset } from '../components/ExplainedFieldset'
 import { useHelp } from '../components/Help'
+import { InstallSetting } from '../components/Install'
 import { Loading, Problem } from '../components/Layout'
 import { CATEGORIES } from '../labels'
+import { forgetOverview } from '../overviewMemory'
 import { useLoad } from '../useLoad'
 import { LearnedTopics } from './LearnedTopics'
 import {
@@ -41,8 +43,12 @@ function SettingsForm({ initial }: { initial: Profile }) {
   const changeThresholds = (part: Partial<Thresholds>) => change({ thresholds: { ...profile.thresholds, ...part } })
 
   const save = async () => {
+    // The settings decide what the overview holds. Forgotten now, because the reader may go back while this runs
+    // or the answer may get lost, and again after, for a snapshot taken meanwhile.
+    forgetOverview()
     try {
       setProfile(await api.saveProfile(profile))
+      forgetOverview()
       setStatus({ text: 'Uloženo.', isError: false })
     } catch (error) {
       setStatus({ text: error instanceof ApiError ? error.message : 'Uložení se nepovedlo.', isError: true })
@@ -238,6 +244,7 @@ function Slider({ label, low, high, help, value, onChange }: SliderProps) {
 }
 
 function OtherDevices({ accessKey }: { accessKey: string }) {
+  const headingRef = useRef<HTMLHeadingElement>(null)
   const [isVisible, setIsVisible] = useState(false)
   const origin = window.location.origin
   // After "#", so that the key does not end up in server logs.
@@ -249,7 +256,10 @@ function OtherDevices({ accessKey }: { accessKey: string }) {
   ]
   return (
     <section className="mt-16 border-t border-line pt-8">
-      <h2 className="font-serif text-xl">Jinde než v tomhle prohlížeči</h2>
+      <h2 ref={headingRef} tabIndex={-1} className="font-serif text-xl">
+        Jinde než v tomhle prohlížeči
+      </h2>
+      <InstallSetting nextFocus={headingRef} />
       <p className="mt-2 text-slate">Odkazy fungují jako heslo k tvému nastavení, nikomu je neposílej. Ulož si je: bez nich se k přehledu po smazání cookies nedostaneš.</p>
       {isVisible ? (
         <dl className="mt-4">

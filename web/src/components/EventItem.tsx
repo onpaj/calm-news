@@ -1,18 +1,23 @@
+import type { MouseEvent } from 'react'
 import { Link } from 'react-router'
 import type { EventSummary } from '../api'
 import { categoryLabel, sourceCount } from '../labels'
 import { Moon, VerdictLabel } from './Moon'
+import { Thumbnail } from './Photo'
+import { ReadButton } from './ReadButton'
 import { Swipe } from './Swipe'
-import { META_BUTTON_CLASS, TopicActions, TopicChoices, useTopicActions } from './TopicActions'
+import { TopicActions, TopicChoices, useTopicActions } from './TopicActions'
 
 interface EventItemProps {
   event: EventSummary
   /** The heading of the section already says the category. */
   isInSection: boolean
   onToggleRead: () => void
+  /** The link to the event was clicked. */
+  onOpen: (click: MouseEvent) => void
 }
 
-export function EventItem({ event, isInSection, onToggleRead }: EventItemProps) {
+export function EventItem({ event, isInSection, onToggleRead, onOpen }: EventItemProps) {
   const Title = isInSection ? 'h3' : 'h2'
   const topicActions = useTopicActions(event)
   const { titleId } = topicActions
@@ -30,15 +35,16 @@ export function EventItem({ event, isInSection, onToggleRead }: EventItemProps) 
       onOpenActions={topicActions.open}
       onCloseActions={topicActions.close}
     >
-      <article className="group relative grid grid-cols-[1.75rem_1fr] gap-x-3 py-6">
+      <article className="group relative grid grid-cols-[2.5rem_minmax(0,1fr)_auto] py-6">
         <div className={`pt-1.5 ${dimmed}`}>
           <Moon verdict={event.verdict} />
         </div>
-        <div>
+        {/* Beside a thumbnail on a phone, a long Czech word is wider than the column. */}
+        <div className="hyphens-auto break-words [hyphenate-limit-chars:12]">
           {/* Dimmed as one: a summary with its own opacity would lie above the stretched link and take its clicks. */}
           <div className={dimmed}>
             <Title id={titleId} className="font-serif text-xl leading-snug text-balance sm:text-2xl">
-              <Link to={`/udalost/${event.id}`} className="decoration-line underline-offset-4 after:absolute after:inset-0 group-hover:underline">
+              <Link to={`/udalost/${event.id}`} state={{ fromOverview: true }} onClick={onOpen} className="decoration-line underline-offset-4 after:absolute after:inset-0 group-hover:underline">
                 {event.title}
               </Link>
             </Title>
@@ -50,11 +56,13 @@ export function EventItem({ event, isInSection, onToggleRead }: EventItemProps) 
               <VerdictLabel verdict={event.verdict} /> · {sourceCount(event.sourceCount)}
               {!isInSection && ` · ${categoryLabel(event.category)}`}
             </p>
-            <button type="button" aria-describedby={titleId} onClick={onToggleRead} className={META_BUTTON_CLASS}>
-              {toggleLabel}
-            </button>
+            <ReadButton label={toggleLabel} isRead={event.isRead} describedBy={titleId} onClick={onToggleRead} />
             {hasTopics && <TopicActions actions={topicActions} />}
           </div>
+        </div>
+        {/* Lets clicks through to the stretched link, which a dimmed thumbnail would cover. */}
+        <div className={`pointer-events-none ${dimmed}`}>
+          <Thumbnail image={event.image} />
         </div>
       </article>
     </Swipe>
