@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { EventDetail, EventSummary } from '../src/api'
+import { mockProfile } from './helpers'
 
 // The service worker would answer the requests before page.route sees them.
 test.use({ serviceWorkers: 'block' })
+test.beforeEach(({ page }) => mockProfile(page))
 
 const EVENT_COUNT = 30
 const OPENED_ID = 20

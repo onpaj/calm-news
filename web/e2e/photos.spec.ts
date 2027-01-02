@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
+import { mockProfile } from './helpers'
 
 // The service worker would bypass the mocks.
 test.use({ serviceWorkers: 'block' })
+test.beforeEach(({ page }) => mockProfile(page))
 
 const withPhoto = {
   id: 7, title: 'Vláda schválila rozpočet na příští rok se schodkem 230 miliard korun', category: 'economy', significance: 7, sensationalism: 3, negativity: 5,
