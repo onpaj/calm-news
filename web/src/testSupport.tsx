@@ -35,7 +35,7 @@ export function open(path: string, routes: Record<string, Reply | (() => Promise
   return fetchMock
 }
 
-/** Whether the main pointer is a mouse, which jsdom would otherwise claim. Returns a function that changes the pointer while the page is open. */
+/** Sets whether the main pointer is a mouse. Without this, tests get the form for touch: jsdom has no matchMedia. Returns a function that changes the pointer while the page is open. */
 export function stubPointer(isFineAtFirst: boolean) {
   let isFine = isFineAtFirst
   const listeners = new Set<() => void>()
