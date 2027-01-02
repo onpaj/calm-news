@@ -340,10 +340,10 @@ test('focus follows what the reader does', async () => {
   expect(document.activeElement).toBe(toggle)
 
   await choose('Méně takových')
-  expect(document.activeElement).toBe(await screen.findByRole('button', { name: 'Zpět' }))
+  await waitFor(() => expect(document.activeElement).toBe(button('Zpět')))
 
   await userEvent.click(button('Zpět'))
-  expect(document.activeElement).toBe(await screen.findByRole('button', { name: TOPICS_BUTTON }))
+  await waitFor(() => expect(document.activeElement).toBe(button(TOPICS_BUTTON)))
 })
 
 test('focus returns to the button after a failure', async () => {
@@ -351,7 +351,7 @@ test('focus returns to the button after a failure', async () => {
   await choose('Méně takových')
 
   await screen.findByRole('alert')
-  expect(document.activeElement).toBe(button(TOPICS_BUTTON))
+  await waitFor(() => expect(document.activeElement).toBe(button(TOPICS_BUTTON)))
 })
 
 test('a late answer does not take focus away from elsewhere', async () => {
@@ -603,7 +603,7 @@ test('the actions follow the button for the keyboard and keep the focus in the i
   expect(document.activeElement).toBe(button(LESS))
 
   await userEvent.keyboard('{Enter}')
-  expect(document.activeElement).toBe(await screen.findByRole('button', { name: 'Zpět' }))
+  await waitFor(() => expect(document.activeElement).toBe(button('Zpět')))
 })
 
 test.each([
