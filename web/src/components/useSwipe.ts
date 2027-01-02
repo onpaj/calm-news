@@ -10,7 +10,7 @@ const CLICK_AFTER_DRAG_MS = 300
 export const ACTIONS_CONTROL = { 'data-actions-control': '' } as const
 const isActionsControl = (target: EventTarget) => target instanceof Element && target.closest('[data-actions-control]') !== null
 
-/** Back is the drag to the left that closes the open strip. */
+/** Back is the drag to the right that closes the open strip. */
 type Direction = 'left' | 'right' | 'back'
 
 interface Drag {
@@ -29,7 +29,7 @@ interface Pull {
 
 interface SwipeOptions {
   onSwipe: () => void
-  /** Without it there is nothing to open and a drag to the right does nothing. */
+  /** Without it there is nothing to open and a drag to the left does nothing. */
   onOpenActions?: () => void
   isActionsOpen: boolean
   onCloseActions?: () => void
@@ -37,23 +37,23 @@ interface SwipeOptions {
 
 function directionOf(dx: number, dy: number, isActionsOpen: boolean, hasActions: boolean): Direction | null {
   if (Math.abs(dx) <= Math.abs(dy)) return null
-  if (dx > 0) return hasActions && !isActionsOpen ? 'right' : null
-  return isActionsOpen ? 'back' : 'left'
+  if (dx < 0) return hasActions && !isActionsOpen ? 'left' : null
+  return isActionsOpen ? 'back' : 'right'
 }
 
 function isFarEnough(direction: Direction, dx: number) {
-  if (direction === 'right') return dx >= COMMIT_DISTANCE_PX
-  return -dx >= (direction === 'left' ? COMMIT_DISTANCE_PX : LOCK_DISTANCE_PX)
+  if (direction === 'left') return -dx >= COMMIT_DISTANCE_PX
+  return dx >= (direction === 'right' ? COMMIT_DISTANCE_PX : LOCK_DISTANCE_PX)
 }
 
-const withinStrip = (offset: number) => Math.min(Math.max(offset, 0), COMMIT_DISTANCE_PX)
+const withinStrip = (offset: number) => Math.min(Math.max(offset, -COMMIT_DISTANCE_PX), 0)
 
 /** Derived from isActionsOpen on every render, so the content cannot rest anywhere else than beside an open strip. */
 function offsetOf(pull: Pull | null, isActionsOpen: boolean) {
   const isCurrent = pull !== null && (pull.direction === 'back') === isActionsOpen
-  if (!isCurrent) return isActionsOpen ? COMMIT_DISTANCE_PX : 0
-  if (pull.direction === 'left') return Math.min(pull.dx, 0)
-  return withinStrip(pull.direction === 'back' ? COMMIT_DISTANCE_PX + pull.dx : pull.dx)
+  if (!isCurrent) return isActionsOpen ? -COMMIT_DISTANCE_PX : 0
+  if (pull.direction === 'right') return Math.max(pull.dx, 0)
+  return withinStrip(pull.direction === 'back' ? -COMMIT_DISTANCE_PX + pull.dx : pull.dx)
 }
 
 /** Swallows the click the browser sends after a drag. */
@@ -159,7 +159,7 @@ export function useSwipe({ onSwipe, onOpenActions, isActionsOpen, onCloseActions
     setPull(null)
     clicks.allowSoon()
     if (!isReleased || !current.direction || !isFarEnough(current.direction, event.clientX - current.x)) return
-    const commit = { left: onSwipe, right: onOpenActions, back: onCloseActions }[current.direction]
+    const commit = { right: onSwipe, left: onOpenActions, back: onCloseActions }[current.direction]
     commit?.()
   }
 
