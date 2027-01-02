@@ -7,6 +7,7 @@ test.use({ serviceWorkers: 'block' })
 const EVENT_COUNT = 12
 const OPENED_ID = 6
 const SCROLL_TOLERANCE_PX = 2
+const MIN_TARGET_PX = 44
 
 const events: EventDetail[] = Array.from({ length: EVENT_COUNT }, (_, index) => ({
   id: index + 1,
@@ -111,11 +112,18 @@ test('actions are above the title and in the same place at the next event', asyn
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openFromOverview(page)
   await expect.poll(() => scrollY(page)).toBe(0)
+  // The fallback font has other widths.
+  await page.evaluate(() => document.fonts.ready)
   const before = (await readButton(page).boundingBox())!
   const title = (await detailTitle(page, OPENED_ID).boundingBox())!
   expect(before.y + before.height).toBeLessThanOrEqual(title.y)
   await expect(step(page, 'Předchozí')).toBeInViewport({ ratio: 1 })
   await expect(step(page, 'Další')).toBeInViewport({ ratio: 1 })
+  for (const name of ['Předchozí', 'Další'] as const) {
+    const target = (await step(page, name).boundingBox())!
+    expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(MIN_TARGET_PX)
+    expect(Math.abs(target.y + target.height / 2 - (before.y + before.height / 2))).toBeLessThanOrEqual(1)
+  }
   await page.screenshot({ path: info.outputPath('detail-neprecteno.png') })
 
   await readButton(page).click()

@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App'
 import type { EventDetail } from './api'
+import { SHAPES } from './components/Pictogram'
 import { forgetOverview } from './overviewMemory'
 
 const first: EventDetail = {
@@ -74,6 +75,31 @@ test('detail steps through the events of the overview and ends at both ends', as
 
   await step('Předchozí')
   expect(await title(second)).toBeTruthy()
+})
+
+const drawing = (control: HTMLElement) => control.querySelector('svg path')?.getAttribute('d')
+
+test('previous and next are pictograms alone, named for screen readers and in a tooltip', async () => {
+  open('/')
+  await openEvent(second)
+  const previous = screen.getByRole('link', { name: 'Předchozí' })
+  const next = screen.getByRole('link', { name: 'Další' })
+
+  expect([drawing(previous), previous.textContent, previous.title]).toEqual([SHAPES.previous, '', 'Předchozí'])
+  expect([drawing(next), next.textContent, next.title]).toEqual([SHAPES.next, '', 'Další'])
+})
+
+test('overview link and read button have a pictogram next to the word', async () => {
+  open('/udalost/7', { 'PUT /api/events/7/read': [204, null] })
+  await title(first)
+  const overview = within(screen.getByRole('main')).getByRole('link', { name: 'Přehled' })
+  expect([drawing(overview), overview.textContent]).toEqual([SHAPES.overview, 'Přehled'])
+  const markRead = screen.getByRole('button', { name: 'Přečteno' })
+  expect([drawing(markRead), markRead.textContent]).toEqual([SHAPES.markRead, 'Přečteno'])
+  await press('Přečteno')
+
+  const markUnread = screen.getByRole('button', { name: 'Vrátit mezi nepřečtené' })
+  expect([drawing(markUnread), markUnread.textContent]).toEqual([SHAPES.markUnread, 'Vrátit mezi nepřečtené'])
 })
 
 test('event opened from the overview starts at its top', async () => {

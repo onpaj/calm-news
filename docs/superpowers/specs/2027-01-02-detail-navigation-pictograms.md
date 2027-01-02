@@ -31,18 +31,30 @@ No pictograms in this area yet; everything there is underlined or plain text.
 
 ## Design
 
-- The controls in the marked area get pictograms instead of being text only.
-- What the controls do, and where they are, was not part of the request and stays as it is.
-
-Whether words stay beside the pictograms, and which pictograms to use, are under Open questions.
+- "Předchozí" and "Další" are a left and a right chevron alone, on touch screens too. The word stays as
+  the accessible name and the `title`. The target is at least 44 px in both directions.
+- The read button is a check mark with "Přečteno", or a return arrow with "Vrátit mezi nepřečtené".
+- "Přehled" is a list pictogram with the word, so that it is not confused with the chevron for previous.
+- The category stays as words only.
+- All shapes are in `Pictogram.tsx`; `ReadButton.tsx` takes its check mark and return arrow from there
+  and looks the same as before.
+- What the controls do, and where they are, stays as it is.
 
 ## Decisions
 
 - Use pictograms in the marked area. The owner asked for it on 2027-01-02; no further reason was given.
+- Chevrons alone, words kept for "Přehled" and the read button, the same on touch screens. The owner
+  chose it on 2027-01-02 from a visual comparison.
+- No pictogram for the category. The owner chose it at the same time.
 
 ## Rejected options
 
-None discussed.
+The owner was shown these and did not choose them:
+
+- A pictogram next to every word. In the mockup the row of a read event did not fit a 360 px phone.
+- Pictograms alone everywhere. On touch screens nothing would explain the check mark.
+- Pictograms alone with a mouse, words kept on touch screens.
+- A pictogram for each category.
 
 ## Constraints
 
@@ -50,24 +62,3 @@ None discussed.
 - From `2027-01-01-detail-navigation-design.md`: the row stays above the title, and it is not a `nav`,
   because tests look up a single `navigation` landmark.
 - The end-to-end tests need Docker.
-
-## Open questions
-
-For the owner:
-
-- "Rather than just text" can mean a pictogram next to each word, or a pictogram alone. Which one, and
-  is it the same on touch screens, where there is no tooltip?
-- Does the category ("Světová politika") get a pictogram too? It is inside the marked area, but it is
-  not a control, and there are 16 categories, none of which has a pictogram today.
-
-Suggestions of the author of this spec, not decided:
-
-- Left and right arrows or chevrons for previous and next; the check mark and return arrow from
-  `ReadButton.tsx` for the read button, shared rather than copied; a list, grid or house for "Přehled",
-  so that it is not confused with the arrow for previous.
-- If words are dropped, keep them as the accessible name and `title`, and keep the touch targets at
-  least as tall as now. The existing tests would then still find the controls.
-
-## Next step
-
-Ask the owner the two questions above, then write the tests and implement.
