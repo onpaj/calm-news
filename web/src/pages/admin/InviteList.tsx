@@ -1,11 +1,21 @@
 import { useState } from 'react'
-import { api, type AdminInvite } from '../../api'
+import { api, ApiError, type AdminInvite } from '../../api'
 import { ConfirmRow } from './ConfirmRow'
 import { isWorking, shortDate, stateLabel } from './inviteState'
 import { NoticeLine } from './NoticeLine'
-import { sendingResult, useAction } from './useAction'
+import { resendingResult, useAction } from './useAction'
 
 const buttonClass = 'border border-ink px-3 py-2 text-sm hover:bg-haze disabled:opacity-60'
+const CONFLICT = 409
+
+async function sendAgain(token: string) {
+  try {
+    return resendingResult(await api.admin.sendInvite(token))
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== CONFLICT) throw error
+    throw new ApiError(CONFLICT, 'Pozvánku už nejde poslat: je zrušená, vyčerpaná nebo nemá adresu.')
+  }
+}
 
 export function InviteList({ invites, reload }: { invites: AdminInvite[]; reload: () => Promise<void> }) {
   return (
@@ -34,11 +44,12 @@ function InviteRow({ invite, reload }: { invite: AdminInvite; reload: () => Prom
       setNotice(null)
     }
   }
-  const sendAgain = () => run(async () => sendingResult(await api.admin.sendInvite(invite.token)))
-  const revoke = () => {
-    setIsConfirming(false)
-    void run(() => api.admin.revokeInvite(invite.token))
-  }
+  // The confirmation closes only inside an action that runs, so a confirmed one is never dropped unnoticed.
+  const revoke = () =>
+    run(async () => {
+      setIsConfirming(false)
+      await api.admin.revokeInvite(invite.token)
+    })
 
   return (
     <li className="border-b border-line py-3">
@@ -49,7 +60,7 @@ function InviteRow({ invite, reload }: { invite: AdminInvite; reload: () => Prom
         {canUse && (
           <div className="ml-auto flex flex-wrap gap-2">
             {invite.email !== null && (
-              <button type="button" className={buttonClass} disabled={isBusy} onClick={() => void sendAgain()}>
+              <button type="button" className={buttonClass} disabled={isBusy} onClick={() => void run(() => sendAgain(invite.token))}>
                 Poslat znovu
               </button>
             )}
@@ -66,7 +77,8 @@ function InviteRow({ invite, reload }: { invite: AdminInvite; reload: () => Prom
         <ConfirmRow
           question="Pozvánka přestane platit. Kdo ji už použil, čte dál."
           confirmLabel="Opravdu zrušit"
-          onConfirm={revoke}
+          isDisabled={isBusy}
+          onConfirm={() => void revoke()}
           onCancel={() => setIsConfirming(false)}
         />
       )}

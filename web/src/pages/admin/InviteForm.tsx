@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api } from '../../api'
 import { NoticeLine } from './NoticeLine'
-import { sendingResult, useAction } from './useAction'
+import { creationResult, useAction } from './useAction'
 
 const inputClass = 'mt-1 block w-full border-b border-line bg-transparent py-2 text-base text-ink'
 
@@ -14,7 +14,7 @@ export function InviteForm({ reload }: { reload: () => Promise<void> }) {
       const invite = await api.admin.createInvite(note, email)
       setNote('')
       setEmail('')
-      return sendingResult(invite)
+      return creationResult(invite)
     })
 
   return (

@@ -13,6 +13,14 @@ interface Lists {
   readers: AdminReader[]
 }
 
+/** Waits for both answers, because a 401 from either counts, whichever other failure comes first. */
+async function loadLists(): Promise<Lists> {
+  const [invites, readers] = await Promise.allSettled([api.admin.invites(), api.admin.readers()])
+  if (invites.status === 'fulfilled' && readers.status === 'fulfilled') return { invites: invites.value, readers: readers.value }
+  const errors = [invites, readers].flatMap((result) => (result.status === 'rejected' ? [asApiError(result.reason)] : []))
+  throw errors.find((error) => error.status === UNAUTHORIZED) ?? errors[0]
+}
+
 /** Unlike useLoad, keeps what is shown while it loads again, and also when that fails. */
 function useAdminLists() {
   const [state, setState] = useState<{ lists?: Lists; error?: ApiError }>({})
@@ -20,8 +28,8 @@ function useAdminLists() {
   const reload = useCallback(async () => {
     const current = ++latest.current
     try {
-      const [invites, readers] = await Promise.all([api.admin.invites(), api.admin.readers()])
-      if (current === latest.current) setState({ lists: { invites, readers } })
+      const lists = await loadLists()
+      if (current === latest.current) setState({ lists })
     } catch (error) {
       if (current === latest.current) setState(({ lists }) => ({ lists, error: asApiError(error) }))
     }

@@ -1,12 +1,14 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { invites, openAdmin, revokedInvite, sentInvite, unsentInvite, usedInvite } from './adminTesting'
 import { open, profile, type Reply } from './testSupport'
 
 const SENT = 'Pozvánka odeslána.'
 const NOT_SENT = 'Pozvánka je vytvořená, ale e-mail se nepodařilo odeslat. Zkopíruj odkaz a pošli ho jinak.'
 const COPY_IT = 'Pozvánka je vytvořená. Zkopíruj odkaz a pošli ho.'
+const NOT_RESENT = 'E-mail se nepodařilo odeslat. Zkopíruj odkaz a pošli ho jinak.'
+const CANNOT_RESEND = 'Pozvánku už nejde poslat: je zrušená, vyčerpaná nebo nemá adresu.'
 
 const row = async (note: string) => (await screen.findByText(note)).closest('li')!
 const button = (scope: HTMLElement, name: string) => within(scope).getByRole('button', { name })
@@ -28,6 +30,10 @@ async function invite(note: string, email: string) {
   if (email) await userEvent.type(screen.getByLabelText('E-mail (nepovinný)'), email)
   await userEvent.click(screen.getByRole('button', { name: 'Pozvat' }))
 }
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 describe('link in the navigation', () => {
   test.each<[string, Reply, boolean]>([
@@ -75,6 +81,22 @@ test('a list that fails to load shows the problem', async () => {
   openAdmin({ 'GET /api/admin/profiles': [500, null] })
 
   expect((await screen.findByRole('alert')).textContent).toBe('Server teď neodpovídá správně. Zkus to za chvíli znovu.')
+})
+
+test.each([
+  ['invitations', 'GET /api/admin/invites', 'GET /api/admin/profiles'],
+  ['readers', 'GET /api/admin/profiles', 'GET /api/admin/invites'],
+])('a 401 that arrives after another failure still means no page: from %s', async (_name, unauthorized, failed) => {
+  const late = held([401, null])
+  const fetchMock = openAdmin({ [failed]: [500, null], [unauthorized]: late.route })
+  await waitFor(() => expect(calls(fetchMock, 'GET', '/api/admin/profiles')).toHaveLength(1))
+  // Lets the other failure arrive first.
+  await act(() => new Promise((resolve) => setTimeout(resolve)))
+
+  late.release()
+
+  expect(await screen.findByText('Tahle stránka neexistuje.')).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 test('invitations show their states', async () => {
@@ -157,13 +179,22 @@ describe('creating', () => {
 describe('sending again', () => {
   test.each([
     [true, SENT],
-    [false, NOT_SENT],
+    [false, NOT_RESENT],
   ])('sending again reports the result: %s', async (isSent, message) => {
     const fetchMock = openAdmin({ 'POST /api/admin/invites/eva/send': [200, { ...unsentInvite, isSent }] })
 
     await userEvent.click(button(await row('Eva'), 'Poslat znovu'))
 
     expect(await within(await row('Eva')).findByText(message)).toBeTruthy()
+    expect(listLoads(fetchMock)).toBe(2)
+  })
+
+  test('refusal says why the invitation cannot be sent', async () => {
+    const fetchMock = openAdmin({ 'POST /api/admin/invites/eva/send': [409, null] })
+
+    await userEvent.click(button(await row('Eva'), 'Poslat znovu'))
+
+    expect((await screen.findByRole('alert')).textContent).toBe(CANNOT_RESEND)
     expect(listLoads(fetchMock)).toBe(2)
   })
 
@@ -203,7 +234,6 @@ describe('copying', () => {
 
     expect((await screen.findByText(sentInvite.url)).className).toContain('select-all')
     expect(screen.queryByText('Zkopírováno.')).toBeNull()
-    vi.restoreAllMocks()
   })
 })
 
@@ -226,6 +256,26 @@ describe('revoking', () => {
     expect(calls(fetchMock, 'DELETE', '/api/admin/invites/petr')).toHaveLength(1)
     expect(within(petr).queryByRole('button', { name: 'Opravdu zrušit' })).toBeNull()
   })
+})
+
+test('revocation cannot be confirmed while the row is busy, and works after', async () => {
+  const answer = held([200, { ...unsentInvite, isSent: true }])
+  const fetchMock = openAdmin({ 'POST /api/admin/invites/eva/send': answer.route, 'DELETE /api/admin/invites/eva': [204, null] })
+  const eva = await row('Eva')
+  await userEvent.click(button(eva, 'Zrušit'))
+  await userEvent.click(button(eva, 'Poslat znovu'))
+
+  expect((button(eva, 'Opravdu zrušit') as HTMLButtonElement).disabled).toBe(true)
+  await userEvent.click(button(eva, 'Opravdu zrušit'))
+  answer.release()
+
+  expect(await within(eva).findByText(SENT)).toBeTruthy()
+  await waitFor(() => expect((button(eva, 'Opravdu zrušit') as HTMLButtonElement).disabled).toBe(false))
+  expect(calls(fetchMock, 'DELETE', '/api/admin/invites/eva')).toHaveLength(0)
+  await userEvent.click(button(eva, 'Opravdu zrušit'))
+
+  await waitFor(() => expect(calls(fetchMock, 'DELETE', '/api/admin/invites/eva')).toHaveLength(1))
+  await waitFor(() => expect(within(eva).queryByRole('button', { name: 'Opravdu zrušit' })).toBeNull())
 })
 
 test('action after losing admin rights shows an error', async () => {
