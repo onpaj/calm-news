@@ -4,8 +4,13 @@ import type { EventDetail } from '../api'
 import { neighbours, type FromOverview } from '../eventOrder'
 import { readLabel } from '../labels'
 import { isPlainClick } from '../overviewMemory'
+import { Pictogram } from './Pictogram'
 
-const linkClass = 'py-3 underline decoration-line underline-offset-4 hover:decoration-ink'
+const STEPS = {
+  // The margins put the chevrons, not their padding, at the edges of the row.
+  previous: { label: 'Předchozí', edge: '-ml-3' },
+  next: { label: 'Další', edge: '-mr-3' },
+} as const
 
 interface DetailActionsProps {
   event: EventDetail
@@ -33,11 +38,16 @@ export function DetailActions({ event, failedId, onToggleRead, onStep }: DetailA
   return (
     <div className="mt-2 border-b border-line text-sm">
       <div className="grid grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center gap-3">
-        <span>{previous !== undefined && <Step to={previous} state={state} label="Předchozí" onStep={onStep} />}</span>
-        <button type="button" onClick={toggleRead} className={`cursor-pointer ${linkClass}`}>
+        <span className="flex">{previous !== undefined && <Step direction="previous" to={previous} state={state} onStep={onStep} />}</span>
+        <button
+          type="button"
+          onClick={toggleRead}
+          className="inline-flex cursor-pointer items-center gap-1.5 py-3 underline decoration-line underline-offset-4 hover:decoration-ink"
+        >
+          <Pictogram name={event.isRead ? 'markUnread' : 'markRead'} />
           {readLabel(event.isRead)}
         </button>
-        <span className="text-right">{next !== undefined && <Step to={next} state={state} label="Další" onStep={onStep} />}</span>
+        <span className="flex justify-end">{next !== undefined && <Step direction="next" to={next} state={state} onStep={onStep} />}</span>
       </div>
       <RefusedMark failedId={failedId} eventId={event.id} />
     </div>
@@ -56,14 +66,22 @@ export function RefusedMark({ failedId, eventId }: { failedId: number | undefine
 
 const pathOf = (id: number) => `/udalost/${id}`
 
+interface StepProps {
+  direction: keyof typeof STEPS
+  to: number
+  state: unknown
+  onStep: () => void
+}
+
 /** Replaces the history entry, so that the overview stays one step back. */
-function Step({ to, state, label, onStep }: { to: number; state: unknown; label: string; onStep: () => void }) {
+function Step({ direction, to, state, onStep }: StepProps) {
+  const { label, edge } = STEPS[direction]
   const leave = (click: MouseEvent) => {
     if (isPlainClick(click)) onStep()
   }
   return (
-    <Link to={pathOf(to)} replace state={state} onClick={leave} className={`inline-block ${linkClass}`}>
-      {label}
+    <Link to={pathOf(to)} replace state={state} onClick={leave} aria-label={label} title={label} className={`p-3 hover:text-deep ${edge}`}>
+      <Pictogram name={direction} size={20} />
     </Link>
   )
 }

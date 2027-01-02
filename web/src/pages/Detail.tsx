@@ -7,6 +7,7 @@ import { Keywords } from '../components/Keywords'
 import { Loading, Problem } from '../components/Layout'
 import { Moon, VerdictLabel } from '../components/Moon'
 import { DetailPhoto } from '../components/Photo'
+import { Pictogram } from '../components/Pictogram'
 import { Scores } from '../components/Scores'
 import { CATEGORIES, CLAIMS, hostOf, shortTime, sourceCount, VERDICTS } from '../labels'
 import { isPlainClick, markInOverview } from '../overviewMemory'
@@ -50,11 +51,12 @@ function Event({ event, read }: { event: EventDetail; read: ReturnType<typeof us
   }
   return (
     <article className="rise mt-6">
-      <p className="text-sm text-slate">
-        <Link to="/" onClick={back} className="underline underline-offset-4">
+      <p className="flex items-center gap-1.5 text-sm text-slate">
+        <Link to="/" onClick={back} className="inline-flex items-center gap-1.5 underline underline-offset-4">
+          <Pictogram name="overview" />
           Přehled
-        </Link>{' '}
-        / {CATEGORIES[event.category] ?? 'Ostatní'}
+        </Link>
+        <span>/ {CATEGORIES[event.category] ?? 'Ostatní'}</span>
       </p>
       <DetailActions event={event} failedId={read.failedId} onToggleRead={() => read.toggle(event)} onStep={read.dismissFailure} />
       <h1 className="mt-4 font-serif text-3xl leading-tight text-balance sm:text-4xl">{event.title}</h1>

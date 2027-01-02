@@ -40,7 +40,7 @@ test('scores are beside the verdict on a wide screen and below it on a phone', a
   const hint = (await page.getByText(HINT).boundingBox())!
   const scores = (await page.getByRole('list', { name: 'Hodnocení' }).boundingBox())!
   // A long hint must not squeeze the moon.
-  expect((await page.locator('article svg').first().boundingBox())!.width).toBe(MOON_SIZE)
+  expect((await page.locator('article h1 ~ * svg').first().boundingBox())!.width).toBe(MOON_SIZE)
   if (info.project.name === 'mobile') {
     expect(scores.y).toBeGreaterThanOrEqual(hint.y + hint.height)
   } else {
