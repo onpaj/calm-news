@@ -166,7 +166,9 @@ public class ProfileDto
 public class SetAdminDto
 {
     public Guid AccessKey { get; set; }
-    public bool IsAdmin { get; set; }
+
+    /// <summary>Required, so that a request which leaves it out does not clear the flag.</summary>
+    public bool? IsAdmin { get; set; }
 }
 
 public class PreferenceDto

@@ -86,6 +86,29 @@ public sealed class AdminAccessTests(Postgres postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Flag_cannot_be_set_with_an_access_key_as_token_or_without_credentials()
+    {
+        var (_, adminKey) = await CookieAdminAsync(_app);
+        var (_, readerKey) = await ReaderAsync(_app);
+
+        foreach (var outsider in new[] { WithBearer(_app.CreateClient(), adminKey), _app.CreateClient() })
+            Assert.Equal(HttpStatusCode.Unauthorized, (await SetAdminAsync(outsider, readerKey, isAdmin: true)).StatusCode);
+
+        Assert.False(await IsAdminAsync(readerKey));
+    }
+
+    [Fact]
+    public async Task Request_without_the_flag_is_refused_and_changes_nothing()
+    {
+        var (_, key) = await CookieAdminAsync(_app);
+
+        var response = await KeyAdmin(_app).PutAsJsonAsync("/api/admin/admins", new { accessKey = key }, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.True(await IsAdminAsync(key));
+    }
+
+    [Fact]
     public async Task Cleared_flag_closes_the_admin_endpoints_again()
     {
         var (admin, key) = await CookieAdminAsync(_app);

@@ -23,11 +23,14 @@ public static class AdminEndpoints
         app.MapPut("/api/admin/admins", SetAdminAsync).AddEndpointFilter(Access.RequireAdminKey);
     }
 
-    private static async Task<IResult> SetAdminAsync(SetAdminDto dto, CalmDbContext db, CancellationToken ct) =>
-        await db.Profiles.Where(p => p.Id == dto.AccessKey)
-            .ExecuteUpdateAsync(s => s.SetProperty(p => p.IsAdmin, dto.IsAdmin), ct) == 1
-            ? Results.NoContent()
-            : Results.NotFound();
+    private static async Task<IResult> SetAdminAsync(SetAdminDto dto, CalmDbContext db, CancellationToken ct)
+    {
+        if (dto.IsAdmin is not { } isAdmin) return Results.BadRequest("isAdmin is required.");
+
+        var updated = await db.Profiles.Where(p => p.Id == dto.AccessKey)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.IsAdmin, isAdmin), ct);
+        return updated == 1 ? Results.NoContent() : Results.NotFound();
+    }
 
     /// <summary>Starts a scheduled job now, for example after a deployment.</summary>
     private static IResult RunJob(string name, IServiceProvider services)
