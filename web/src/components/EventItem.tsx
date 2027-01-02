@@ -22,6 +22,8 @@ export function EventItem({ event, isInSection, onToggleRead, onOpen }: EventIte
   const topicActions = useTopicActions(event)
   const { titleId } = topicActions
   const hasTopics = event.topics.length > 0
+  // Opening the actions again would replace the confirmation and its way back.
+  const canOpenActions = topicActions.state.step !== 'done'
   const toggleLabel = event.isRead ? 'Vrátit mezi nepřečtené' : 'Přečteno'
   // Not the line with the label: its warning colour would be too faint to read.
   const dimmed = event.isRead ? 'opacity-70' : ''
@@ -32,7 +34,7 @@ export function EventItem({ event, isInSection, onToggleRead, onOpen }: EventIte
       onSwipe={onToggleRead}
       actions={hasTopics && <TopicChoices actions={topicActions} />}
       isActionsOpen={topicActions.state.step === 'menu'}
-      onOpenActions={topicActions.open}
+      onOpenActions={canOpenActions ? topicActions.open : undefined}
       onCloseActions={topicActions.close}
     >
       <article className="group relative grid grid-cols-[2.5rem_minmax(0,1fr)_auto] py-6 lg:py-8">

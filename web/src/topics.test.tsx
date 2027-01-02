@@ -686,3 +686,17 @@ test('an answer that comes during a drag back is not erased by the release', asy
   expect(button('Zpět')).toBeTruthy()
   expect(shift()).toBe('')
 })
+
+test('swipe right after an action keeps the confirmation and the way back', async () => {
+  const fetchMock = await openBySwipe()
+  await tap(button(LESS))
+  await screen.findByText('Příště méně: hokej, sparta praha.')
+
+  drag(screen.getByRole('article'), SWIPE_RIGHT)
+
+  expect(screen.getByText('Příště méně: hokej, sparta praha.')).toBeTruthy()
+  expect(button('Zpět')).toBeTruthy()
+  expect(queryButton(LESS)).toBeNull()
+  expect(shift()).toBe('')
+  expect(posts(fetchMock)).toHaveLength(1)
+})
