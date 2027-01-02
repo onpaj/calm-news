@@ -8,22 +8,33 @@ const META_BUTTON_CLASS = 'relative z-10 cursor-pointer py-1 text-ink underline 
 
 const DONE_PREFIXES: Record<Direction, string> = { more: 'Příště více', less: 'Příště méně' }
 
-type TopicState =
-  | { step: 'idle' }
-  | { step: 'menu' }
-  /** The action holds until it is taken back, also when taking it back has failed. */
-  | { step: 'done'; direction: Direction; keywords: string[]; hasUndoFailed: boolean }
-  | { step: 'failed' }
+/** The action holds until it is taken back, also when taking it back has failed. */
+export interface DoneAction {
+  readonly step: 'done'
+  readonly direction: Direction
+  readonly keywords: string[]
+  readonly hasUndoFailed: boolean
+}
+
+type TopicState = { step: 'idle' } | { step: 'menu' } | DoneAction | { step: 'failed' }
+
+export interface TopicMemory {
+  /** What the reader did before leaving for the detail of an event. */
+  restored?: DoneAction
+  /** Undefined when nothing holds any more. */
+  onDone: (action: DoneAction | undefined) => void
+}
 
 /** "More" and "less" of one event's topics, whichever way the reader asks for them. */
-export function useTopicActions(event: EventSummary) {
-  const [state, setState] = useState<TopicState>({ step: 'idle' })
+export function useTopicActions(event: EventSummary, { restored, onDone }: TopicMemory) {
+  const [state, setState] = useState<TopicState>(restored ?? { step: 'idle' })
   const focus = useTopicFocus(state.step)
   // A ref: a second tap can arrive before the next render.
   const isPending = useRef(false)
 
   const goTo = (next: TopicState) => {
     focus.remember()
+    onDone(next.step === 'done' ? next : undefined)
     setState(next)
   }
 
@@ -61,6 +72,8 @@ export function useTopicActions(event: EventSummary) {
     )
   const undo = () => {
     if (state.step !== 'done') return
+    // A reader who leaves before the answer must not find a claim that no longer holds.
+    onDone(undefined)
     setState({ ...state, hasUndoFailed: false })
     void send(state.direction === 'more' ? 'less' : 'more', () => goTo({ step: 'idle' }), { ...state, hasUndoFailed: true })
   }

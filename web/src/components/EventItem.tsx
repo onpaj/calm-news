@@ -6,7 +6,7 @@ import { Moon, VerdictLabel } from './Moon'
 import { Thumbnail } from './Photo'
 import { ReadButton } from './ReadButton'
 import { Swipe } from './Swipe'
-import { TopicActions, TopicChoices, useTopicActions } from './TopicActions'
+import { TopicActions, TopicChoices, useTopicActions, type TopicMemory } from './TopicActions'
 
 interface EventItemProps {
   event: EventSummary
@@ -15,11 +15,12 @@ interface EventItemProps {
   onToggleRead: () => void
   /** The link to the event was clicked. */
   onOpen: (click: MouseEvent) => void
+  topicMemory: TopicMemory
 }
 
-export function EventItem({ event, isInSection, onToggleRead, onOpen }: EventItemProps) {
+export function EventItem({ event, isInSection, onToggleRead, onOpen, topicMemory }: EventItemProps) {
   const Title = isInSection ? 'h3' : 'h2'
-  const topicActions = useTopicActions(event)
+  const topicActions = useTopicActions(event, topicMemory)
   const { titleId } = topicActions
   const hasTopics = event.topics.length > 0
   // Opening the actions again would replace the confirmation and its way back.

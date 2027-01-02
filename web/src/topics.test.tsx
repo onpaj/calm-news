@@ -705,7 +705,7 @@ test('swipe right after an action keeps the confirmation and the way back', asyn
 
 test('forgetting topics also forgets the remembered overview', async () => {
   const remember = () =>
-    rememberOverview({ locationKey: 'key', filter: { q: '', category: '', includeRead: false }, events: [event], scrollY: 0, top: 0 })
+    rememberOverview({ locationKey: 'key', filter: { q: '', category: '', includeRead: false }, events: [event], doneActions: new Map(), scrollY: 0, top: 0 })
   const answer = holdDeletes(openSettings())
   remember()
 

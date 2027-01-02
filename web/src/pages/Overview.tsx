@@ -3,6 +3,7 @@ import { useLocation } from 'react-router'
 import { api, type EventSummary } from '../api'
 import { CategoryNav, sectionId } from '../components/CategoryNav'
 import { EventItem } from '../components/EventItem'
+import type { DoneAction } from '../components/TopicActions'
 import { InstallDialog, InstallLine } from '../components/Install'
 import { Loading, Problem } from '../components/Layout'
 import { CATEGORIES, categoryLabel, longDate } from '../labels'
@@ -12,6 +13,7 @@ import { useReadToggles } from '../useReadToggles'
 import { withTransition } from '../viewTransition'
 
 const STAGGER_MS = 45
+const NO_ACTIONS: ReadonlyMap<number, DoneAction> = new Map()
 /** Events further down enter together, so that a jump to a category does not land on an empty place. */
 const MAX_STAGGERED = 8
 
@@ -24,6 +26,8 @@ interface EventListProps {
   onOpen: (click: MouseEvent) => void
   /** The list was already seen, so it does not enter again. */
   isRestored: boolean
+  restoredActions: ReadonlyMap<number, DoneAction>
+  onTopicsDone: (id: number, action: DoneAction | undefined) => void
   /** The closing text, focusable from code. */
   endRef: RefObject<HTMLParagraphElement | null>
 }
@@ -35,6 +39,8 @@ export function Overview() {
   const [text, setText] = useState(filter.q)
   const { data, error } = useLoad(JSON.stringify(filter), () => api.events(filter), snapshot?.events)
   const read = useReadToggles(data)
+  // Only for the snapshot: the items show their actions themselves.
+  const doneActions = useRef(snapshot?.doneActions ?? NO_ACTIONS)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const endRef = useRef<HTMLParagraphElement>(null)
   const isFiltered = filter.q !== '' || filter.category !== ''
@@ -59,11 +65,16 @@ export function Overview() {
   // An older snapshot would bring back the filter the reader has left.
   const changeFilter = (part: Partial<typeof filter>) => {
     forgetOverview()
+    doneActions.current = NO_ACTIONS
     setFilter({ ...filter, ...part })
+  }
+  const noteTopicsDone = (id: number, action: DoneAction | undefined) => {
+    const others = [...doneActions.current].filter(([other]) => other !== id)
+    doneActions.current = new Map(action ? [...others, [id, action]] : others)
   }
   const remember = (click: MouseEvent) => {
     if (!data || !isPlainClick(click)) return
-    rememberOverview({ locationKey, filter, events: data.map(read.apply), scrollY: window.scrollY, top: pageTop(titleRef.current) })
+    rememberOverview({ locationKey, filter, events: data.map(read.apply), doneActions: doneActions.current, scrollY: window.scrollY, top: pageTop(titleRef.current) })
     // On return the browser would otherwise scroll after us, to a position that knows nothing of the update bar.
     window.history.scrollRestoration = 'manual'
   }
@@ -131,6 +142,8 @@ export function Overview() {
             onToggleRead={(event) => withTransition(() => read.toggle(event))}
             onOpen={remember}
             isRestored={isRestored}
+          restoredActions={isRestored ? snapshot.doneActions : NO_ACTIONS}
+          onTopicsDone={noteTopicsDone}
             endRef={endRef}
           />
         ) : (
@@ -196,7 +209,7 @@ const sections = (events: EventSummary[]): Section[] =>
       : [...done, { category, start: index, events: [event] }]
   }, [])
 
-type RowProps = Pick<EventListProps, 'onToggleRead' | 'onOpen' | 'isRestored'>
+type RowProps = Pick<EventListProps, 'onToggleRead' | 'onOpen' | 'isRestored' | 'restoredActions' | 'onTopicsDone'>
 
 function CategorySection({ category, start, events, ...rowProps }: Section & RowProps) {
   const titleId = useId()
@@ -221,13 +234,19 @@ interface EventRowProps extends RowProps {
   isInSection: boolean
 }
 
-function EventRow({ event, index, isInSection, isRestored, onToggleRead, onOpen }: EventRowProps) {
+function EventRow({ event, index, isInSection, isRestored, restoredActions, onTopicsDone, onToggleRead, onOpen }: EventRowProps) {
   return (
     <li
       className={isRestored ? undefined : 'rise'}
       style={{ animationDelay: isRestored ? undefined : `${Math.min(index, MAX_STAGGERED) * STAGGER_MS}ms`, viewTransitionName: `event-${event.id}` }}
     >
-      <EventItem event={event} isInSection={isInSection} onToggleRead={() => onToggleRead(event)} onOpen={onOpen} />
+      <EventItem
+        event={event}
+        isInSection={isInSection}
+        onToggleRead={() => onToggleRead(event)}
+        onOpen={onOpen}
+        topicMemory={{ restored: restoredActions.get(event.id), onDone: (action) => onTopicsDone(event.id, action) }}
+      />
     </li>
   )
 }

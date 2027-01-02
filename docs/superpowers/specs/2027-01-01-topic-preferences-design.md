@@ -180,7 +180,8 @@ the read-events design. It opens the same two actions in place.
 After an action the strip closes and the item shows one line in place of the buttons, for example
 "Příště méně: hokej, sparta praha, přestup. [Zpět]". "Zpět" sends the opposite action; at the ends of the scale this does not restore a keyword
 exactly (one already at −6 ends at −5), which is accepted. The list
-itself does not change until the next load. If the server refuses, the line says so and nothing is
+itself does not change until the next load, and the line is still there when the reader returns to it
+from the detail of an event. If the server refuses, the line says so and nothing is
 claimed.
 
 An event with no topics offers neither the swipe nor the button.

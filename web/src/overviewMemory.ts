@@ -1,5 +1,6 @@
 import type { MouseEvent } from 'react'
 import type { EventSummary } from './api'
+import type { DoneAction } from './components/TopicActions'
 
 export interface OverviewSnapshot {
   /** The history entry it belongs to. */
@@ -7,6 +8,8 @@ export interface OverviewSnapshot {
   filter: { q: string; category: string; includeRead: boolean }
   /** Everything loaded, with the read marks applied. */
   events: EventSummary[]
+  /** Actions on topics that hold, by the id of their event. */
+  doneActions: ReadonlyMap<number, DoneAction>
   scrollY: number
   /** Where the overview started on the page; the update bar above it may appear before the return. */
   top: number
