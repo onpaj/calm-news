@@ -14,7 +14,7 @@ public static class CategorySections
     public static IReadOnlyList<string> FullOrder(IReadOnlyList<string> preferred) => [.. preferred.Union(TriageCategories.All)];
 
     /// <summary>Events without a known category are in the last section, whose key is empty. Empty sections are left out.</summary>
-    /// <param name="events">Most significant first; they keep that order inside a section.</param>
+    /// <param name="events">In the order to show; they keep it inside a section.</param>
     public static IReadOnlyList<CategorySection<T>> Group<T>(
         IEnumerable<T> events, Func<T, string> mainCategory, IReadOnlyList<string> order, int perCategory = MaxPerCategory)
     {

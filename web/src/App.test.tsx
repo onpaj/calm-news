@@ -1,49 +1,12 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
-import { afterEach, expect, test, vi } from 'vitest'
-import { App } from './App'
-import type { EventDetail, Profile } from './api'
+import { expect, test, vi } from 'vitest'
+import type { Profile } from './api'
 import { CATEGORIES } from './labels'
-import { forgetOverview } from './overviewMemory'
+import { drag, event, open, profile, type Reply } from './testSupport'
 
-const event: EventDetail = {
-  id: 7, title: 'Vláda schválila rozpočet', summary: 'Shrnutí.', category: 'economy', significance: 7, sensationalism: 3, negativity: 5, sourceCount: 3, articleCount: 4,
-  verdict: 'disputed', lastArticleAt: '2027-01-04T05:00:00Z', isRead: false,
-  review: {
-    claims: [{ text: 'Schodek klesne.', status: 'reported', sources: ['https://www.urad.cz/tz', 'javascript:alert(1)'] }],
-    context: 'Kontext', unknowns: '', primarySourceUrl: null, hypeScore: 2, confidence: 'high', sources: [], createdAt: '2027-01-04T05:10:00Z',
-  },
-  articles: [{ title: 'ŠOK v rozpočtu!', url: 'https://a.cz/1', source: 'A', publishedAt: '2027-01-04T05:00:00Z' }],
-}
 const image = { url: 'https://i.test/a.jpg', source: 'iDNES.cz', articleUrl: 'https://idnes.test/clanek' }
 const photo = () => document.querySelector<HTMLImageElement>('article img')
-const profile: Profile = {
-  name: '', digestEmail: null, digestHour: 7, accessKey: 'klic',
-  thresholds: { minSignificance: 5, maxSensationalism: 7, maxNegativity: 10, categories: {}, categoryOrder: [] },
-}
-
-type Reply = [number, unknown]
-
-/** A function instead of a reply lets a test decide when, and with what, each call is answered. */
-function open(path: string, routes: Record<string, Reply | (() => Promise<Reply>)>) {
-  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-    const route = routes[`${init?.method ?? 'GET'} ${url}`] ?? [404, null]
-    const [status, body] = typeof route === 'function' ? await route() : route
-    return new Response(status === 204 ? null : JSON.stringify(body), { status })
-  })
-  vi.stubGlobal('fetch', fetchMock)
-  vi.stubGlobal('scrollTo', vi.fn())
-  render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
-  return fetchMock
-}
-
-afterEach(() => {
-  cleanup()
-  forgetOverview()
-  vi.unstubAllGlobals()
-  vi.useRealTimers()
-})
 
 test.each(['/', '/nastaveni', '/neexistuje'])('%s ends with the version of the app', async (path) => {
   open(path, { 'GET /api/events': [200, [event]], 'GET /api/profile': [200, profile] })
@@ -348,12 +311,6 @@ test('search shows read events and says they are read', async () => {
   expect(document.getElementById(button.getAttribute('aria-describedby')!)!.textContent).toBe(event.title)
 })
 
-function drag(element: Element, moves: [number, number][], pointerType = 'touch') {
-  fireEvent.pointerDown(element, { pointerId: 1, pointerType, clientX: 300, clientY: 100 })
-  for (const [x, y] of moves) fireEvent.pointerMove(element, { pointerId: 1, pointerType, clientX: x, clientY: y })
-  const [x, y] = moves.at(-1)!
-  fireEvent.pointerUp(element, { pointerId: 1, pointerType, clientX: x, clientY: y })
-}
 const markRoutes: Record<string, Reply> = { 'GET /api/events': [200, [event]], 'PUT /api/events/7/read': [204, null] }
 const wasMarked = (fetchMock: ReturnType<typeof open>) => fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')
 const wasOpened = (fetchMock: ReturnType<typeof open>) => fetchMock.mock.calls.some(([url]) => url === '/api/events/7')

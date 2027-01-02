@@ -7,7 +7,10 @@ interface Toggle {
   readonly isRead: boolean
 }
 
-type List = readonly EventSummary[] | undefined
+/** What a mark needs to know, which the summary and the detail share. */
+type MarkableEvent = Pick<EventSummary, 'id' | 'isRead' | 'verdict'>
+
+type List = readonly MarkableEvent[] | undefined
 
 interface Toggles {
   readonly list: List
@@ -71,7 +74,7 @@ export function useReadToggles(list: List, onToggle: (id: number, isRead: boolea
     }
   }, [list, server])
 
-  const toggle = (event: EventSummary) => {
+  const toggle = (event: MarkableEvent) => {
     const next: Toggle = { isRead: !event.isRead }
     onToggle(event.id, next.isRead)
     setState((current) => show(current.list === list ? current : none(list), event.id, next))
@@ -95,7 +98,7 @@ export function useReadToggles(list: List, onToggle: (id: number, isRead: boolea
     )
   }
 
-  const apply = (event: EventSummary): EventSummary => ({ ...event, isRead: shown[event.id]?.isRead ?? event.isRead })
+  const apply = <T extends MarkableEvent>(event: T): T => ({ ...event, isRead: shown[event.id]?.isRead ?? event.isRead })
 
   /** `failedId` is the event whose last change was refused. */
   return { apply, toggle, failedId, dismissFailure: () => setFailedId(undefined) }

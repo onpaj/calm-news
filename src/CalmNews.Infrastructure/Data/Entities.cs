@@ -139,6 +139,15 @@ public class EventRead
     public DateTimeOffset ReadAt { get; set; }
 }
 
+/// <summary>What a reader has taught about one topic; a row at level 0 is removed. Not linked to events, which retention deletes.</summary>
+public class TopicPreference
+{
+    public Guid ProfileId { get; set; }
+    public required string Keyword { get; set; }
+    public int Level { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
 public class Digest
 {
     public long Id { get; set; }

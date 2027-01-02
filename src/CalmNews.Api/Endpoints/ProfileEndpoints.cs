@@ -1,5 +1,7 @@
 using System.Net.Mail;
+using CalmNews.Core.Profiles;
 using CalmNews.Infrastructure.Data;
+using CalmNews.Infrastructure.Pipeline;
 using Microsoft.EntityFrameworkCore;
 
 namespace CalmNews.Api.Endpoints;
@@ -18,8 +20,25 @@ public static class ProfileEndpoints
         app.MapGet("/api/profile", (HttpContext http) => ToDto(http.CurrentProfile())).AddEndpointFilter(Access.RequireProfile);
         app.MapPut("/api/profile", UpdateAsync).AddEndpointFilter(Access.RequireProfile);
         app.MapDelete("/api/profile", DeleteAsync).AddEndpointFilter(Access.RequireProfile);
+        app.MapGet("/api/profile/topics", TopicsAsync).AddEndpointFilter(Access.RequireProfile);
+        app.MapDelete("/api/profile/topics", ForgetTopicsAsync).AddEndpointFilter(Access.RequireProfile);
         app.MapPost("/api/profile/open/{key:guid}", OpenAsync);
         app.MapPost("/api/invites/{token}/accept", AcceptAsync);
+    }
+
+    private static async Task<IResult> TopicsAsync(HttpContext http, TopicStore topics, CancellationToken ct)
+    {
+        var levels = await topics.LevelsAsync(http.CurrentProfile().Id, ct);
+        return Results.Ok(levels
+            .OrderByDescending(l => Math.Abs(l.Value))
+            .ThenBy(l => l.Key, StringComparer.Ordinal)
+            .Select(l => new TopicLevel(l.Key, l.Value)));
+    }
+
+    private static async Task<IResult> ForgetTopicsAsync(string? keyword, HttpContext http, TopicStore topics, CancellationToken ct)
+    {
+        await topics.ForgetAsync(http.CurrentProfile().Id, keyword, ct);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> AcceptAsync(string token, HttpContext http, CalmDbContext db, TimeProvider time, CancellationToken ct)

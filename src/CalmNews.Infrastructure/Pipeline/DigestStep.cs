@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace CalmNews.Infrastructure.Pipeline;
 
 public class DigestStep(
-    CalmDbContext db, EventQuery events, IEmailSender sender, DigestEmail email, TimeProvider time, ILogger<DigestStep> logger)
+    CalmDbContext db, EventQuery events, TopicStore topics, IEmailSender sender, DigestEmail email, TimeProvider time, ILogger<DigestStep> logger)
 {
     public static readonly TimeZoneInfo Prague = TimeZoneInfo.FindSystemTimeZoneById("Europe/Prague");
     private static readonly TimeSpan Period = TimeSpan.FromHours(24);
@@ -52,7 +52,8 @@ public class DigestStep(
         var hasEmail = !string.IsNullOrEmpty(profile.DigestEmail);
         var seen = (await db.Digests.Where(d => d.ProfileId == profile.Id && (!hasEmail || d.SentAt != null)).Select(d => d.ClusterIds).ToListAsync(ct))
             .SelectMany(ids => ids).ToHashSet();
-        var sections = await events.FindSectionsAsync(new EventFilter(now - Period, now, profile.Thresholds), seen, ct);
+        var filter = new EventFilter(now - Period, now, profile.Thresholds, TopicLevels: await topics.LevelsAsync(profile.Id, ct));
+        var sections = await events.FindSectionsAsync(filter, seen, ct);
         var digest = new Digest
         {
             ProfileId = profile.Id,
