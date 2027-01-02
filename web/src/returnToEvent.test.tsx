@@ -122,6 +122,7 @@ test('filter changed after returning and set back loads events', async () => {
 test('link in the header loads a fresh overview', async () => {
   const listRequests = open('/')
   await openEvent()
+  scrollTo.mockClear()
   await backInHeader()
 
   expect(await screen.findByRole('link', { name: event.title })).toBeTruthy()

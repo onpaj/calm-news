@@ -30,6 +30,7 @@ export function open(path: string, routes: Record<string, Reply | (() => Promise
     return new Response(status === 204 ? null : JSON.stringify(body), { status })
   })
   vi.stubGlobal('fetch', fetchMock)
+  vi.stubGlobal('scrollTo', vi.fn())
   render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>)
   return fetchMock
 }

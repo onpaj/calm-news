@@ -196,7 +196,7 @@ Size estimate: about 1,000–1,500 articles a day, so up to 45,000 rows in the 3
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/events?from&to&categories&minSignificance&maxSensationalism&q&includeRead` | A list of events; the thresholds from the profile can be overridden by parameters. Without a category and `q` it is ordered by category sections, at most 3 events each; otherwise it is one list. Inside a section or the list, events of significance 6.5 or more come first, ordered by significance alone, and all others follow, ordered by significance × topic factor. The reader's topic levels change what is listed and the order of events under 6.5. Events the reader marked as read are left out unless `includeRead` is true or there is a search text `q`; each item says `isRead` and carries `topics`, the keywords an action would move. |
-| GET | `/api/events/{id}` | Detail: review, claims, articles, sources, keywords. |
+| GET | `/api/events/{id}` | Detail: review, claims, articles, sources, keywords, and `isRead` for the reader who asks. |
 | PUT | `/api/events/{id}/read` | Marks the event as read, with the label the reader saw. |
 | DELETE | `/api/events/{id}/read` | Takes the mark back. |
 | POST | `/api/events/{id}/preference` | Asks for more or less of the event: `{ "direction": "more" \| "less" }` moves the level of each of its topics by one and returns the new levels. |
@@ -217,7 +217,7 @@ React + Vite + Tailwind, an installable PWA with an offline cache of the last lo
 Screens:
 
 1. **Digest**: today's events in sections by category, in the reader's order, as cards (neutral title, one sentence, verification label, number of sources, scores with pictograms). On cards that have topics, a swipe to the right or a button asks for more or less of them. An action moves at most 6 topics, the ones carried by the most articles, and never places.
-2. **Event detail**: scores with pictograms, summary, context, claims with their status, what is not known, a list of source articles with the original headlines, and keywords with pictograms at the end.
+2. **Event detail**: scores with pictograms, summary, context, claims with their status, what is not known, a list of source articles with the original headlines, and keywords with pictograms at the end. Buttons above the title mark the event as read, which goes on to the next one, and step to the previous and next event of the overview it was opened from.
 3. **Settings**: a slider for the minimum significance, the maximum sensationalism, weighting or switching off individual categories, the order of categories, the e-mail and hour of the digest. The section "Co se přehled naučil" lists the learned topics and lets the reader forget them.
 
 The list is finite on purpose. No endless scrolling and no notification for every new story.

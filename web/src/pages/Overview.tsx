@@ -125,7 +125,7 @@ export function Overview() {
           Zobrazit přečtené
         </label>
       </form>
-      {read.hasFailed && (
+      {read.failedId !== undefined && (
         <p role="alert" className="mt-6 text-rust">
           Nepodařilo se to uložit. Zkus to znovu.
         </p>
@@ -142,8 +142,8 @@ export function Overview() {
             onToggleRead={(event) => withTransition(() => read.toggle(event))}
             onOpen={remember}
             isRestored={isRestored}
-          restoredActions={isRestored ? snapshot.doneActions : NO_ACTIONS}
-          onTopicsDone={noteTopicsDone}
+            restoredActions={isRestored ? snapshot.doneActions : NO_ACTIONS}
+            onTopicsDone={noteTopicsDone}
             endRef={endRef}
           />
         ) : (
@@ -156,7 +156,8 @@ export function Overview() {
   )
 }
 
-function EventList({ events, isFiltered, hasLoaded, endRef, ...rowProps }: EventListProps) {
+function EventList({ events, isFiltered, hasLoaded, endRef, ...listProps }: EventListProps) {
+  const rowProps = { ...listProps, order: events.map((event) => event.id) }
   if (events.length === 0) {
     const unfiltered = hasLoaded ? 'Všechno přečteno. Hezký den.' : 'Za posledních 24 hodin se nestalo nic nového, co by prošlo tvým nastavením.'
     return (
@@ -209,7 +210,7 @@ const sections = (events: EventSummary[]): Section[] =>
       : [...done, { category, start: index, events: [event] }]
   }, [])
 
-type RowProps = Pick<EventListProps, 'onToggleRead' | 'onOpen' | 'isRestored' | 'restoredActions' | 'onTopicsDone'>
+type RowProps = Pick<EventListProps, 'onToggleRead' | 'onOpen' | 'isRestored' | 'restoredActions' | 'onTopicsDone'> & { order: readonly number[] }
 
 function CategorySection({ category, start, events, ...rowProps }: Section & RowProps) {
   const titleId = useId()
@@ -234,7 +235,7 @@ interface EventRowProps extends RowProps {
   isInSection: boolean
 }
 
-function EventRow({ event, index, isInSection, isRestored, restoredActions, onTopicsDone, onToggleRead, onOpen }: EventRowProps) {
+function EventRow({ event, index, isInSection, order, isRestored, restoredActions, onTopicsDone, onToggleRead, onOpen }: EventRowProps) {
   return (
     <li
       className={isRestored ? undefined : 'rise'}
@@ -243,6 +244,7 @@ function EventRow({ event, index, isInSection, isRestored, restoredActions, onTo
       <EventItem
         event={event}
         isInSection={isInSection}
+        order={order}
         onToggleRead={() => onToggleRead(event)}
         onOpen={onOpen}
         topicMemory={{ restored: restoredActions.get(event.id), onDone: (action) => onTopicsDone(event.id, action) }}

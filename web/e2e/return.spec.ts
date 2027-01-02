@@ -62,7 +62,8 @@ async function openFromOverview(page: Page) {
   await openedLink(page).scrollIntoViewIfNeeded()
   const leftAt = await scrollY(page)
   expect(leftAt).toBeGreaterThan(0)
-  await openedLink(page).click()
+  // Playwright's own click may scroll once more, after the position was noted.
+  await openedLink(page).evaluate((link: HTMLElement) => link.click())
   await expect(detailTitle(page)).toBeVisible()
   return { leftAt, listRequests: () => listRequests }
 }

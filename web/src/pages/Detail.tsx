@@ -1,6 +1,7 @@
-import type { MouseEvent, ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { useLayoutEffect, useMemo, type MouseEvent, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate, useNavigationType, useParams } from 'react-router'
 import { api, ApiError, type EventDetail } from '../api'
+import { DetailActions, RefusedMark } from '../components/DetailActions'
 import { ExternalLink } from '../components/ExternalLink'
 import { Keywords } from '../components/Keywords'
 import { Loading, Problem } from '../components/Layout'
@@ -8,21 +9,36 @@ import { Moon, VerdictLabel } from '../components/Moon'
 import { DetailPhoto } from '../components/Photo'
 import { Scores } from '../components/Scores'
 import { CATEGORIES, CLAIMS, hostOf, shortTime, sourceCount, VERDICTS } from '../labels'
-import { isPlainClick } from '../overviewMemory'
+import { isPlainClick, markInOverview } from '../overviewMemory'
 import { useLoad } from '../useLoad'
+import { afterMarks, useReadToggles } from '../useReadToggles'
 
 const NOT_FOUND = 404
 const NOTABLE_HYPE = 5
 
 export function Detail() {
   const { id = '' } = useParams()
-  const { data, error } = useLoad(id, () => api.event(id))
-  if (error?.status === NOT_FOUND) return <Problem error={new ApiError(NOT_FOUND, 'Tahle událost už v přehledu není. Starší události se po 30 dnech mažou.')} />
-  if (error) return <Problem error={error} />
-  return data ? <Event event={data} /> : <Loading />
+  const navigationType = useNavigationType()
+  // Going back and reloading are left to the browser, which knows the position.
+  useLayoutEffect(() => {
+    if (navigationType !== 'POP') window.scrollTo(0, 0)
+  }, [id, navigationType])
+  const { data, error } = useLoad(id, () => afterMarks(Number(id), () => api.event(id)))
+  const list = useMemo(() => data && [data], [data])
+  // Here rather than in Event, so that a refusal is still announced after stepping to another event.
+  const read = useReadToggles(list, markInOverview)
+  if (error) {
+    return (
+      <>
+        <RefusedMark failedId={read.failedId} eventId={Number(id)} />
+        <Problem error={error.status === NOT_FOUND ? new ApiError(NOT_FOUND, 'Tahle událost už v přehledu není. Starší události se po 30 dnech mažou.') : error} />
+      </>
+    )
+  }
+  return data ? <Event event={{ ...data, isRead: read.apply(data).isRead }} read={read} /> : <Loading />
 }
 
-function Event({ event }: { event: EventDetail }) {
+function Event({ event, read }: { event: EventDetail; read: ReturnType<typeof useReadToggles> }) {
   const { review } = event
   const location = useLocation()
   const navigate = useNavigate()
@@ -40,6 +56,7 @@ function Event({ event }: { event: EventDetail }) {
         </Link>{' '}
         / {CATEGORIES[event.category] ?? 'Ostatní'}
       </p>
+      <DetailActions event={event} failedId={read.failedId} onToggleRead={() => read.toggle(event)} onStep={read.dismissFailure} />
       <h1 className="mt-4 font-serif text-3xl leading-tight text-balance sm:text-4xl">{event.title}</h1>
       <div className="mt-5 grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-8">
         <div className="flex items-start gap-3">

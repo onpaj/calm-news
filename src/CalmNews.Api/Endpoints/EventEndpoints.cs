@@ -74,8 +74,12 @@ public static class EventEndpoints
         return moved is null ? Results.NotFound() : Results.Ok(moved);
     }
 
-    private static async Task<IResult> DetailAsync(long id, CalmDbContext db, CancellationToken ct) =>
-        await FindDetailAsync(db, id, ct) is { } detail ? Results.Ok(detail) : Results.NotFound();
+    private static async Task<IResult> DetailAsync(long id, HttpContext http, CalmDbContext db, EventQuery query, CancellationToken ct)
+    {
+        if (await FindDetailAsync(db, id, ct) is not { } detail) return Results.NotFound();
+        detail.IsRead = (await query.ReadIdsAsync(http.CurrentProfile().Id, [id], ct)).Contains(id);
+        return Results.Ok(detail);
+    }
 
     public static async Task<EventDetailDto?> FindDetailAsync(CalmDbContext db, long id, CancellationToken ct)
     {
