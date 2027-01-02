@@ -8,8 +8,8 @@ const ignoreInstallEvent = (page: Page) =>
 
 /** Names of the categories in Settings, from the top. */
 const rowLabels = async (page: Page) =>
-  (await page.getByRole('button', { name: /^Posunout .* výš$/ }).evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')!)))
-    .map((name) => name.replace(/^Posunout | výš$/g, ''))
+  (await page.getByRole('button', { name: /^Přesunout / }).evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')!)))
+    .map((name) => name.replace(/^Přesunout /, ''))
 
 test('reader accepts an invitation, changes settings and comes back from another device', async ({ page, request, browser }, info) => {
   const invite = (await (await request.post('/api/admin/invites', { headers: { 'X-Admin-Key': ADMIN_KEY }, data: { note: 'e2e' } })).json()) as { token: string }
@@ -62,7 +62,8 @@ test('reader accepts an invitation, changes settings and comes back from another
 
   await page.getByRole('link', { name: 'Nastavení' }).click()
   await page.getByRole('combobox', { name: 'Sport' }).selectOption('Skrýt')
-  await page.getByRole('button', { name: 'Posunout Sport výš' }).click()
+  await page.getByRole('button', { name: 'Přesunout Sport' }).click()
+  await page.getByRole('button', { name: 'Výš', exact: true }).click()
   const order = await rowLabels(page)
   expect(order.indexOf('Sport')).toBe(order.indexOf('Kultura') - 1)
   await page.getByRole('button', { name: 'Uložit nastavení' }).click()

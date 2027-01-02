@@ -6,10 +6,9 @@ export const fullOrder = (preferred: string[]): string[] => {
   return [...new Set([...preferred.filter((key) => all.includes(key)), ...all])]
 }
 
-/** A new array with `key` one place up (-1) or down (1). Unchanged at either end. */
-export const move = (order: string[], key: string, by: -1 | 1): string[] => {
-  const from = order.indexOf(key)
-  const neighbour = order[from + by]
-  if (from < 0 || neighbour === undefined) return order
-  return order.map((item) => (item === key ? neighbour : item === neighbour ? key : item))
+/** A new array with `key` at `index`. Unchanged for an unknown key and for a place outside the list. */
+export const moveTo = (order: string[], key: string, index: number): string[] => {
+  if (!order.includes(key) || index < 0 || index >= order.length) return order
+  const others = order.filter((item) => item !== key)
+  return [...others.slice(0, index), key, ...others.slice(index)]
 }
