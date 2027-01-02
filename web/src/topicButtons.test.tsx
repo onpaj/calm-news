@@ -107,6 +107,11 @@ test('a mouse connected while the strip is open leaves only the buttons', async 
   changePointer(true)
   expect(screen.getAllByRole('button', { name: LESS })).toHaveLength(1)
   expect(screen.getByRole('article').parentElement!.style.transform).toBe('')
+
+  // Without the mouse the strip must not come back on its own.
+  changePointer(false)
+  expect(button(TOGGLE).getAttribute('aria-expanded')).toBe('false')
+  expect(screen.getByRole('article').parentElement!.style.transform).toBe('')
 })
 
 test('trying again takes the error away until the answer', async () => {

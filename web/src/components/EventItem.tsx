@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react'
+import { useEffect, type MouseEvent } from 'react'
 import { Link } from 'react-router'
 import type { EventSummary } from '../api'
 import type { FromOverview } from '../eventOrder'
@@ -31,6 +31,12 @@ export function EventItem({ event, isInSection, order, onToggleRead, onOpen, top
   const hasTopics = event.topics.length > 0
   // Only one form of the actions: with a mouse they are buttons, and a finger on the same device gets those too.
   const hasStrip = hasTopics && !hasFinePointer
+  const isStripLeftOpen = hasFinePointer && topicActions.state.step === 'menu'
+  const { close } = topicActions
+  // Otherwise the strip would be open again once the mouse is disconnected.
+  useEffect(() => {
+    if (isStripLeftOpen) close()
+  }, [isStripLeftOpen, close])
   // Opening the actions again would replace the confirmation and its way back.
   const canOpenActions = topicActions.state.step !== 'done'
   const toggleLabel = readLabel(event.isRead)
@@ -44,7 +50,7 @@ export function EventItem({ event, isInSection, order, onToggleRead, onOpen, top
       actions={hasStrip && <TopicChoices actions={topicActions} />}
       isActionsOpen={hasStrip && topicActions.state.step === 'menu'}
       onOpenActions={canOpenActions ? topicActions.open : undefined}
-      onCloseActions={topicActions.close}
+      onCloseActions={close}
     >
       <article className="group relative grid grid-cols-[2.5rem_minmax(0,1fr)_auto] py-6 lg:py-8">
         <div className={`pt-1.5 ${dimmed}`}>
