@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Azure;
 using CalmNews.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -132,6 +133,43 @@ public sealed class InviteAdminTests(Postgres postgres) : IAsyncDisposable
         Assert.DoesNotContain(Token(invite), warning.Message);
         Assert.False(warning.HasException);
         Assert.DoesNotContain(_app.Logs, l => l.Message.Contains(Address, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Failure_of_the_e_mail_service_is_logged_by_status_and_code_only()
+    {
+        var encoded = Uri.EscapeDataString(Address);
+        _app.World.EmailFailure = new RequestFailedException(429, $"{{\"recipient\":\"{encoded}\"}}", "TooManyRequests", null);
+
+        var invite = await CreateAsync("Petr", Address);
+
+        Assert.False((bool)invite["isSent"]!);
+        var warning = Assert.Single(_app.Logs, l => l.Level == LogLevel.Warning && l.Message.StartsWith("Invitation e-mail", StringComparison.Ordinal));
+        Assert.Contains(nameof(RequestFailedException), warning.Message);
+        Assert.Contains("429", warning.Message);
+        Assert.Contains("TooManyRequests", warning.Message);
+        Assert.False(warning.HasException);
+        Assert.DoesNotContain(_app.Logs, l => l.Message.Contains(Address, StringComparison.OrdinalIgnoreCase)
+            || l.Message.Contains(encoded, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Sending_which_takes_too_long_counts_as_failed()
+    {
+        await using var app = new TestApp(postgres, new Dictionary<string, string> { ["Email:InviteSendTimeoutSeconds"] = "1" });
+        app.World.IsEmailStuck = true;
+        var admin = KeyAdmin(app);
+        // Far above the setting and below the default, so that only the setting can make the test pass.
+        var patience = TimeSpan.FromSeconds(8);
+
+        var created = await BodyAsync(await admin.PostAsJsonAsync(InvitesUrl, new { email = Address }, Ct).WaitAsync(patience, Ct));
+        var again = await BodyAsync(await admin.PostAsync($"{InvitesUrl}/{Token(created)}/send", null, Ct).WaitAsync(patience, Ct));
+
+        Assert.False((bool)created["isSent"]!);
+        Assert.False((bool)again["isSent"]!);
+        var listed = Assert.Single((await GetAsync(admin, InvitesUrl))!.AsArray())!;
+        Assert.Null(listed["sentAt"]);
+        Assert.Equal(2, app.Logs.Count(l => l.Level == LogLevel.Warning && l.Message.StartsWith("Invitation e-mail", StringComparison.Ordinal)));
     }
 
     [Fact]

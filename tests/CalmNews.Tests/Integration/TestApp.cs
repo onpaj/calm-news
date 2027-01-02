@@ -124,6 +124,9 @@ public sealed class World : TimeProvider, ILlmClient, IEmailSender, IFullTextCli
     public bool IsFailureFree { get; set; } = true;
     public string? FailsFor { get; set; }
     public bool IsEmailDown { get; set; }
+    /// <summary>Sending neither succeeds nor fails until the caller gives up.</summary>
+    public bool IsEmailStuck { get; set; }
+    public Exception? EmailFailure { get; set; }
     public bool JoinsCandidates { get; set; }
     public string Verdict { get; set; } = "confirmed";
     public List<LlmRequest> Triages { get; } = [];
@@ -148,6 +151,8 @@ public sealed class World : TimeProvider, ILlmClient, IEmailSender, IFullTextCli
 
     public Task SendAsync(string to, EmailContentParts content, CancellationToken ct)
     {
+        if (IsEmailStuck) return Task.Delay(Timeout.Infinite, ct);
+        if (EmailFailure is { } failure) throw failure;
         if (IsEmailDown) throw new InvalidOperationException($"e-mail is down for {to}");
         Emails.Add((to, content));
         return Task.CompletedTask;

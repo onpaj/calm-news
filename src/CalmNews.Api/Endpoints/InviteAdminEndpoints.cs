@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Azure;
 using CalmNews.Infrastructure.Data;
 using CalmNews.Infrastructure.Email;
 using Microsoft.EntityFrameworkCore;
@@ -9,8 +10,10 @@ public static class InviteAdminEndpoints
 {
     private const int TokenBytes = 18;
     private const int MaxNoteLength = 100;
+    private const string SendTimeoutSetting = "Email:InviteSendTimeoutSeconds";
+    private const int DefaultSendTimeoutSeconds = 10;
 
-    private record Services(CalmDbContext Db, TimeProvider Time, InviteEmail Email, IEmailSender Sender, ILoggerFactory Loggers);
+    private record Services(CalmDbContext Db, TimeProvider Time, InviteEmail Email, IEmailSender Sender, IConfiguration Config, ILoggerFactory Loggers);
 
     /// <param name="admin">The group which already checks that the caller is an admin.</param>
     public static void MapInviteAdmin(this RouteGroupBuilder admin)
@@ -54,9 +57,12 @@ public static class InviteAdminEndpoints
     private static async Task<InviteDto> SendAsync(Invite invite, string address, Services services, CancellationToken ct)
     {
         var url = services.Email.Url(invite.Token);
+        // The e-mail client waits out a rate limit before it retries, which can take minutes.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(services.Config.GetValue(SendTimeoutSetting, DefaultSendTimeoutSeconds)));
         try
         {
-            await services.Sender.SendAsync(address, services.Email.Render(invite.Token), ct);
+            await services.Sender.SendAsync(address, services.Email.Render(invite.Token), timeout.Token);
         }
         catch (Exception error) when (!ct.IsCancellationRequested)
         {
@@ -73,11 +79,19 @@ public static class InviteAdminEndpoints
     /// <summary>Without the exception object, whose inner errors could hold the address.</summary>
     private static void LogFailure(ILoggerFactory loggers, Exception error, string address, string token)
     {
+        var logger = loggers.CreateLogger(typeof(InviteAdminEndpoints));
+        // The message of the service can quote its answer, which may hold the address in a form no replacing finds.
+        if (error is RequestFailedException failure)
+        {
+            logger.LogWarning("Invitation e-mail was not sent: {ErrorType}: status {Status}, error code {ErrorCode}",
+                error.GetType().Name, failure.Status, failure.ErrorCode);
+            return;
+        }
+
         var message = error.Message
             .Replace(address, "[address]", StringComparison.OrdinalIgnoreCase)
             .Replace(token, "[token]", StringComparison.OrdinalIgnoreCase);
-        loggers.CreateLogger(typeof(InviteAdminEndpoints))
-            .LogWarning("Invitation e-mail was not sent: {ErrorType}: {ErrorMessage}", error.GetType().Name, message);
+        logger.LogWarning("Invitation e-mail was not sent: {ErrorType}: {ErrorMessage}", error.GetType().Name, message);
     }
 
     private static async Task<IResult> RevokeAsync(string token, CalmDbContext db, TimeProvider time, CancellationToken ct) =>
