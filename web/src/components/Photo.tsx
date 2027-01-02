@@ -12,7 +12,7 @@ export function Thumbnail({ image }: PhotoProps) {
   const [hasFailed, setHasFailed] = useState(false)
   if (!image || hasFailed) return null
   return (
-    <figure className="mt-1.5 ml-3 w-24 sm:ml-5 sm:w-32">
+    <figure className="mt-1.5 ml-3 w-24 sm:ml-5 sm:w-32 lg:ml-8 lg:w-48">
       <img src={image.url} alt="" loading="lazy" draggable={false} onError={() => setHasFailed(true)} className="aspect-[3/2] w-full bg-haze object-cover" />
       <figcaption className="mt-1 text-xs text-slate">{image.source}</figcaption>
     </figure>
