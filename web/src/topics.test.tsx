@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
+import { recallOverview, rememberOverview } from './overviewMemory'
 import { drag, event, open, profile, type Reply } from './testSupport'
 
 const learned = [{ keyword: 'daně & odvody', level: -3 }, { keyword: 'hokej', level: 2 }]
@@ -700,4 +701,19 @@ test('swipe right after an action keeps the confirmation and the way back', asyn
   expect(queryButton(LESS)).toBeNull()
   expect(shift()).toBe('')
   expect(posts(fetchMock)).toHaveLength(1)
+})
+
+test('forgetting topics also forgets the remembered overview', async () => {
+  const remember = () =>
+    rememberOverview({ locationKey: 'key', filter: { q: '', category: '', includeRead: false }, events: [event], scrollY: 0, top: 0 })
+  const answer = holdDeletes(openSettings())
+  remember()
+
+  await userEvent.click(await forgetButton('hokej'))
+  expect(recallOverview('key')).toBeUndefined()
+
+  // One taken while the server was still deciding.
+  remember()
+  await answer('/api/profile/topics?keyword=hokej', 204)
+  expect(recallOverview('key')).toBeUndefined()
 })

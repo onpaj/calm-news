@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, type TopicLevel } from '../api'
+import { forgetOverview } from '../overviewMemory'
 import { useLoad } from '../useLoad'
 
 // TopicPreferences.MaxLevel on the server.
@@ -22,8 +23,11 @@ export function LearnedTopics() {
   const forget = async (keywords: string[], send: () => Promise<void>, onForgotten?: () => void) => {
     setHasFailed(false)
     setHidden((current) => new Set([...current, ...keywords]))
+    // Before and after, for the same reasons as when the settings are saved.
+    forgetOverview()
     try {
       await send()
+      forgetOverview()
       onForgotten?.()
     } catch {
       setHidden((current) => new Set([...current].filter((keyword) => !keywords.includes(keyword))))
