@@ -7,9 +7,7 @@ Date: 2027-01-02.
 In Settings, the reader changes the order of the categories by dragging rows, instead of pressing the
 ↑ and ↓ buttons.
 
-## Current state
-
-Nothing of the drag and drop is built. What exists:
+## State before the change
 
 - `web/src/pages/Settings.tsx`: `CategoryList` renders one `<li>` per category with the label, the
   weight select and two `MoveButton`s ("Posunout Sport výš" / "níž"). The first row's ↑ and the last
@@ -70,7 +68,3 @@ Nothing of the drag and drop is built. What exists:
 ## Open questions
 
 None.
-
-## Next step
-
-Write a failing test for reordering in Settings.
