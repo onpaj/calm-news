@@ -1,8 +1,13 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vitest'
 import { recallOverview, rememberOverview } from './overviewMemory'
-import { drag, event, open, profile, type Reply } from './testSupport'
+import { drag, event, open, profile, stubPointer, type Reply } from './testSupport'
+
+// With a mouse there are no swipes and no menu, see topicButtons.test.tsx.
+beforeEach(() => {
+  stubPointer(false)
+})
 
 const learned = [{ keyword: 'daně & odvody', level: -3 }, { keyword: 'hokej', level: 2 }]
 const NOTHING_LEARNED = 'Zatím nic. V přehledu u události zvol „Více takových“ nebo „Méně takových“ a přehled se podle toho příště upraví.'
