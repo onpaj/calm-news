@@ -30,6 +30,8 @@ export function useTopicFocus(step: 'idle' | 'menu' | 'done' | 'failed') {
     if (previousStep.current === step) return
     previousStep.current = step
     if (!wasFocused.current || step === 'menu') return
+    // The control with the focus is still there.
+    if (isOwn(document.activeElement)) return
     const target = step === 'done' ? back : toggle
     target.current?.focus({ preventScroll: true })
   }, [step])
