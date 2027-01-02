@@ -12,9 +12,6 @@ public static class ProfileEndpoints
     private const int MaxEmailLength = 254;
     private const int LastHour = 23;
 
-    // Enough for one person and a few devices, not for a link that got out.
-    private const int MaxInviteUses = 5;
-
     public static void MapProfiles(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/profile", (HttpContext http) => ToDto(http.CurrentProfile())).AddEndpointFilter(Access.RequireProfile);
@@ -45,7 +42,7 @@ public static class ProfileEndpoints
     {
         // Opening the invitation again must not replace a profile the reader has already set up.
         if (await Access.FindProfileAsync(http)) return Results.Ok(ToDto(http.CurrentProfile()));
-        var used = await db.Invites.Where(i => i.Token == token && i.RevokedAt == null && i.Uses < MaxInviteUses)
+        var used = await db.Invites.Where(i => i.Token == token && i.RevokedAt == null && i.Uses < Invite.MaxUses)
             .ExecuteUpdateAsync(s => s.SetProperty(i => i.Uses, i => i.Uses + 1), ct);
         if (used == 0) return Results.NotFound();
 

@@ -117,15 +117,31 @@ public class Profile
     public string? DigestEmail { get; set; }
     public int DigestHour { get; set; } = 7;
     public DateTimeOffset CreatedAt { get; set; }
+    public bool IsAdmin { get; set; }
+
+    /// <summary>Names the reader to the admin. Unlike <see cref="Id"/>, it gives no access to the profile.</summary>
+    public Guid AdminId { get; set; }
+
+    /// <summary>The invitation the profile was created from; null when unknown.</summary>
+    public string? InviteToken { get; set; }
 }
 
 public class Invite
 {
+    // Enough for one person and a few devices, not for a link that got out.
+    public const int MaxUses = 5;
+
     public required string Token { get; set; }
     public string Note { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? RevokedAt { get; set; }
     public int Uses { get; set; }
+
+    /// <summary>The address the invitation was made for; null when the link is handed over by other means.</summary>
+    public string? Email { get; set; }
+
+    /// <summary>When the invitation e-mail was last sent; null when it never was.</summary>
+    public DateTimeOffset? SentAt { get; set; }
 }
 
 /// <summary>

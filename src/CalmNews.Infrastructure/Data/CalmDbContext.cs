@@ -75,7 +75,13 @@ public class CalmDbContext(DbContextOptions<CalmDbContext> options) : DbContext(
             review.HasOne<Cluster>().WithMany(c => c.Reviews).HasForeignKey(r => r.ClusterId).OnDelete(DeleteBehavior.Cascade);
         });
 
-        Json(model.Entity<Profile>().Property(p => p.Thresholds));
+        model.Entity<Profile>(profile =>
+        {
+            Json(profile.Property(p => p.Thresholds));
+            profile.Property(p => p.AdminId).HasDefaultValueSql("gen_random_uuid()");
+            profile.HasIndex(p => p.AdminId).IsUnique();
+            profile.HasOne<Invite>().WithMany().HasForeignKey(p => p.InviteToken).OnDelete(DeleteBehavior.SetNull);
+        });
         model.Entity<Invite>().HasKey(i => i.Token);
         model.Entity<EventRead>(read =>
         {
