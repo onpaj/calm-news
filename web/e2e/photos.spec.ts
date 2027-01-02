@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 test.use({ serviceWorkers: 'block' })
 
 const withPhoto = {
-  id: 7, title: 'Vláda schválila rozpočet na příští rok se schodkem 230 miliard korun', category: 'economy', significance: 7,
+  id: 7, title: 'Vláda schválila rozpočet na příští rok se schodkem 230 miliard korun', category: 'economy', significance: 7, sensationalism: 3, negativity: 5,
   summary: 'Ministři se shodli na návrhu, který počítá s vyššími výdaji na obranu a školství. Sněmovna ho má projednat do konce října.',
   sourceCount: 3, articleCount: 4, verdict: 'confirmed', lastArticleAt: '2027-01-04T05:00:00Z', isRead: false,
   image: { url: 'https://i.test/rozpocet.png', source: 'The Guardian World', articleUrl: 'https://guardian.test/rozpocet' },
@@ -12,8 +12,6 @@ const withPhoto = {
 const withoutPhoto = { ...withPhoto, id: 8, title: 'Inflace v září zpomalila na 2,1 procenta, hlavně kvůli levnějším potravinám', image: null }
 const detail = {
   ...withPhoto,
-  sensationalism: 3,
-  negativity: 5,
   keywords: [{ text: 'rozpočet', kind: 'topic' }],
   review: null,
   articles: [{ title: 'Czech government approves budget', url: withPhoto.image.articleUrl, source: 'The Guardian World', publishedAt: '2027-01-04T05:00:00Z' }],

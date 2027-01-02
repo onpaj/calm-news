@@ -69,12 +69,12 @@ function Event({ event, read }: { event: EventDetail; read: ReturnType<typeof us
         </div>
         <Scores event={event} />
       </div>
-      <Keywords keywords={event.keywords} />
       <DetailPhoto image={event.image} />
       <p className="mt-6 font-serif text-lg leading-relaxed">{event.summary}</p>
       {review && (
         <>
           {review.hypeScore >= NOTABLE_HYPE && <p className="mt-4 border-l-2 border-rust pl-4">Média tuhle zprávu podávají dramatičtěji, než odpovídá jejímu dopadu.</p>}
+          {review.context && <Section title="Souvislosti">{review.context}</Section>}
           <Section title="Co je doložené a co ne">
             <ul className="divide-y divide-line">
               {review.claims.map((claim) => (
@@ -87,7 +87,6 @@ function Event({ event, read }: { event: EventDetail; read: ReturnType<typeof us
               ))}
             </ul>
           </Section>
-          {review.context && <Section title="Souvislosti">{review.context}</Section>}
           {review.unknowns && <Section title="Co se zatím neví">{review.unknowns}</Section>}
           {review.primarySourceUrl && (
             <Section title="Primární zdroj">
@@ -108,6 +107,7 @@ function Event({ event, read }: { event: EventDetail; read: ReturnType<typeof us
           ))}
         </ul>
       </Section>
+      <Keywords keywords={event.keywords} />
       {review && <p className="mt-10 text-sm text-slate">Shrnutí a ověření napsal jazykový model {shortTime(review.createdAt)}. Může se mýlit, proto jsou u tvrzení odkazy.</p>}
     </article>
   )
