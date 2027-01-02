@@ -158,6 +158,15 @@ public class ProfileDto
 
     /// <summary>Opens this profile on another device and in RSS readers; ignored on input.</summary>
     public Guid AccessKey { get; set; }
+
+    /// <summary>Whether this profile may use the admin page; ignored on input.</summary>
+    public bool IsAdmin { get; set; }
+}
+
+public class SetAdminDto
+{
+    public Guid AccessKey { get; set; }
+    public bool IsAdmin { get; set; }
 }
 
 public class PreferenceDto

@@ -89,5 +89,6 @@ public static class ProfileEndpoints
         DigestEmail = profile.DigestEmail,
         DigestHour = profile.DigestHour,
         AccessKey = profile.Id,
+        IsAdmin = profile.IsAdmin,
     };
 }

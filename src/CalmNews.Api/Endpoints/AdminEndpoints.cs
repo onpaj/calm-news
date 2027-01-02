@@ -19,7 +19,15 @@ public static class AdminEndpoints
         admin.MapPost("/jobs/{name}", RunJob);
         admin.MapPost("/invites", CreateInviteAsync);
         admin.MapDelete("/invites/{token}", RevokeInviteAsync);
+        // Outside the group: an admin profile must not be able to make other admins.
+        app.MapPut("/api/admin/admins", SetAdminAsync).AddEndpointFilter(Access.RequireAdminKey);
     }
+
+    private static async Task<IResult> SetAdminAsync(SetAdminDto dto, CalmDbContext db, CancellationToken ct) =>
+        await db.Profiles.Where(p => p.Id == dto.AccessKey)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.IsAdmin, dto.IsAdmin), ct) == 1
+            ? Results.NoContent()
+            : Results.NotFound();
 
     /// <summary>Starts a scheduled job now, for example after a deployment.</summary>
     private static IResult RunJob(string name, IServiceProvider services)
