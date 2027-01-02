@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import { drag, event, open, profile, type Reply } from './testSupport'
@@ -648,7 +648,8 @@ test.each([
   fireEvent.pointerUp(button(LESS))
   fireEvent.click(button(LESS))
   await screen.findByText(status === 200 ? /Příště méně/ : PREFER_FAILED)
-  expect(document.activeElement).toBe(button(focused))
+  // The focus moves in an effect, which can run a moment after the text appears.
+  await waitFor(() => expect(document.activeElement).toBe(button(focused)))
 })
 
 test.each([
