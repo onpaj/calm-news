@@ -61,8 +61,6 @@ snapshot is lost on reload and after a refused mark.
 
 - Everything public in the repository is in English; texts of the web app are in Czech (`CLAUDE.md`).
 - MCP, RSS and the e-mail digest ignore read state.
-- The unmerged branch `feature/detail-scores` changes `Detail.tsx`, `Dtos.cs`, `EventEndpoints.cs`,
-  `labels.ts` and `ApiTests.cs`; `feature/topic-preferences` changes `EventItem.tsx`. Expect small
-  conflicts.
+- The unmerged branch `feature/topic-preferences` changes `EventItem.tsx`. Expect small conflicts.
 - Existing unit and end-to-end tests look up a single `navigation` landmark, so the row is not a `nav`.
 - The .NET integration tests and the end-to-end tests need Docker.
