@@ -211,7 +211,7 @@ React + Vite + Tailwind, an installable PWA with an offline cache of the last lo
 Screens:
 
 1. **Digest**: today's events in sections by category, in the reader's order, as cards (neutral title, one sentence, verification label, number of sources, scores with pictograms).
-2. **Event detail**: scores with pictograms, summary, claims with their status, context, what is not known, a list of source articles with the original headlines, and keywords with pictograms at the end.
+2. **Event detail**: scores with pictograms, summary, context, claims with their status, what is not known, a list of source articles with the original headlines, and keywords with pictograms at the end.
 3. **Settings**: a slider for the minimum significance, the maximum sensationalism, weighting or switching off individual categories, the order of categories, the e-mail and hour of the digest.
 
 The list is finite on purpose. No endless scrolling and no notification for every new story.

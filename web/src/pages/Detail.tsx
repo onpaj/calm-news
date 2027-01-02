@@ -57,6 +57,7 @@ function Event({ event }: { event: EventDetail }) {
       {review && (
         <>
           {review.hypeScore >= NOTABLE_HYPE && <p className="mt-4 border-l-2 border-rust pl-4">Média tuhle zprávu podávají dramatičtěji, než odpovídá jejímu dopadu.</p>}
+          {review.context && <Section title="Souvislosti">{review.context}</Section>}
           <Section title="Co je doložené a co ne">
             <ul className="divide-y divide-line">
               {review.claims.map((claim) => (
@@ -69,7 +70,6 @@ function Event({ event }: { event: EventDetail }) {
               ))}
             </ul>
           </Section>
-          {review.context && <Section title="Souvislosti">{review.context}</Section>}
           {review.unknowns && <Section title="Co se zatím neví">{review.unknowns}</Section>}
           {review.primarySourceUrl && (
             <Section title="Primární zdroj">
