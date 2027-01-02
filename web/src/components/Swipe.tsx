@@ -27,10 +27,11 @@ export function Swipe({ label, onSwipe, actions, isActionsOpen = false, onOpenAc
   return (
     // Pinch zoom stays available: pan-y alone would switch it off over the whole list.
     <div ref={container} className="relative touch-pan-y touch-pinch-zoom" {...handlers}>
-      {/* As wide as what the content has uncovered, so it never shows through the see-through article. */}
+      {/* Both strips are as wide as what the content has uncovered, so they never show through the see-through article,
+          and a little lower than the item, or they would cover the descenders of the section heading above. */}
       <div
         aria-hidden="true"
-        className={`absolute inset-y-0 left-0 flex items-center justify-start overflow-hidden bg-deep text-mist ${stripTransition}`}
+        className={`absolute inset-y-1 left-0 flex items-center justify-start overflow-hidden bg-deep text-mist ${stripTransition}`}
         style={{ width: Math.max(offset, 0) }}
       >
         <span className="shrink-0 px-1 text-center text-sm font-semibold" style={{ width: COMMIT_DISTANCE_PX }}>
@@ -40,8 +41,7 @@ export function Swipe({ label, onSwipe, actions, isActionsOpen = false, onOpenAc
       <div className={isResting ? 'motion-safe:transition-transform' : ''} style={{ transform: isResting ? undefined : `translateX(${offset}px)` }}>
         {children}
       </div>
-      {/* After the content, so that Tab goes from the button that opens the strip on to the actions.
-          A little lower than the item, or it would cover the descenders of the section heading above. */}
+      {/* After the content, so that Tab goes from the button that opens the strip on to the actions. */}
       {actions && (
         <div
           {...ACTIONS_CONTROL}

@@ -394,6 +394,7 @@ test('content follows the finger over a labelled strip', async () => {
   expect(article.parentElement!.previousElementSibling!.textContent).toBe('Přečteno')
   const strip = article.parentElement!.previousElementSibling as HTMLElement
   expect(strip.className).toContain('left-0')
+  expect(strip.className).toContain('inset-y-1')
   expect(strip.style.width).toBe('50px')
 
   fireEvent.pointerMove(article, { pointerId: 1, pointerType: 'pen', clientX: 220, clientY: 100 })
