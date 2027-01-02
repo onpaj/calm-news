@@ -11,7 +11,7 @@ import { Scores } from '../components/Scores'
 import { CATEGORIES, CLAIMS, hostOf, shortTime, sourceCount, VERDICTS } from '../labels'
 import { isPlainClick, markInOverview } from '../overviewMemory'
 import { useLoad } from '../useLoad'
-import { useReadToggles } from '../useReadToggles'
+import { afterMarks, useReadToggles } from '../useReadToggles'
 
 const NOT_FOUND = 404
 const NOTABLE_HYPE = 5
@@ -23,7 +23,7 @@ export function Detail() {
   useLayoutEffect(() => {
     if (navigationType !== 'POP') window.scrollTo(0, 0)
   }, [id, navigationType])
-  const { data, error } = useLoad(id, () => api.event(id))
+  const { data, error } = useLoad(id, () => afterMarks(Number(id), () => api.event(id)))
   const list = useMemo(() => data && [data], [data])
   // Here rather than in Event, so that a refusal is still announced after stepping to another event.
   const read = useReadToggles(list, markInOverview)

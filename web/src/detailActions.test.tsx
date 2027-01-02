@@ -299,3 +299,23 @@ test('second click of a double click does not mark the next event', async () => 
   expect(sent('PUT')).toHaveLength(1)
   expect(await title(second)).toBeTruthy()
 })
+test('stepping back before the mark is saved shows the event as read', async () => {
+  const put = heldBack(204)
+  let isSaved = false
+  open('/', {
+    'GET /api/events/7': async () => [200, { ...first, isRead: isSaved }],
+    'PUT /api/events/7/read': async () => {
+      const reply = await put.reply()
+      isSaved = true
+      return reply
+    },
+  })
+  await openEvent(first)
+  await press('Přečteno')
+  await title(second)
+  await step('Předchozí')
+  await put.settle()
+
+  await title(first)
+  expect(screen.getByRole('button', { name: 'Vrátit mezi nepřečtené' })).toBeTruthy()
+})

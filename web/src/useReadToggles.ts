@@ -25,6 +25,22 @@ interface ServerMarks {
 
 const marksOf = (list: List): ServerMarks => ({ current: Object.fromEntries((list ?? []).map((event) => [event.id, event.isRead])) })
 
+let inFlight: Readonly<Record<number, Promise<unknown> | undefined>> = {}
+
+/** Loads the event once the server has answered every change of it, so that it comes with the current mark. */
+export function afterMarks<T>(id: number, load: () => Promise<T>): Promise<T> {
+  const pending = inFlight[id]
+  return pending ? pending.then(load) : load()
+}
+
+const track = (id: number, request: Promise<unknown>): void => {
+  const settled = Promise.allSettled([inFlight[id], request]).then(() => {
+    // Unless a newer change of the event is still on its way.
+    if (inFlight[id] === settled) inFlight = { ...inFlight, [id]: undefined }
+  })
+  inFlight = { ...inFlight, [id]: settled }
+}
+
 type Refusal = (id: number, isRead: boolean, source: unknown) => void
 
 /** A refusal can arrive when the reader has already returned from the detail to the overview. */
@@ -60,6 +76,7 @@ export function useReadToggles(list: List, onToggle: (id: number, isRead: boolea
     onToggle(event.id, next.isRead)
     setState((current) => show(current.list === list ? current : none(list), event.id, next))
     const request = next.isRead ? api.markRead(event.id, event.verdict) : api.markUnread(event.id)
+    track(event.id, request)
     request.then(
       () => {
         // Another event's refusal still stands.
