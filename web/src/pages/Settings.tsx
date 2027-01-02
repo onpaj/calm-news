@@ -1,13 +1,12 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, type Profile, type Thresholds } from '../api'
-import { fullOrder, move } from '../categoryOrder'
 import { ExplainedFieldset } from '../components/ExplainedFieldset'
 import { useHelp } from '../components/Help'
 import { InstallSetting } from '../components/Install'
 import { Loading, Problem } from '../components/Layout'
-import { CATEGORIES } from '../labels'
 import { forgetOverview } from '../overviewMemory'
 import { useLoad } from '../useLoad'
+import { CategoryList } from './CategoryList'
 import { LearnedTopics } from './LearnedTopics'
 import {
   CATEGORIES_HELP,
@@ -18,12 +17,6 @@ import {
   SIGNIFICANCE_HELP,
 } from './settingsHelp'
 
-const WEIGHTS = [
-  { value: 0, label: 'Skrýt' },
-  { value: 0.7, label: 'Méně' },
-  { value: 1, label: 'Běžně' },
-  { value: 1.3, label: 'Více' },
-]
 const SCALE_MAX = 10
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
 
@@ -143,61 +136,6 @@ function SettingsForm({ initial }: { initial: Profile }) {
     </form>
   )
 }
-
-const nearestWeight = (value: number) =>
-  WEIGHTS.reduce((best, { value: option }) => (Math.abs(option - value) < Math.abs(best - value) ? option : best), 1)
-
-interface CategoryListProps {
-  thresholds: Thresholds
-  onChange: (part: Partial<Thresholds>) => void
-}
-
-/** Categories in the reader's order. Hidden ones stay here, so that they can be shown again. */
-function CategoryList({ thresholds, onChange }: CategoryListProps) {
-  const order = fullOrder(thresholds.categoryOrder)
-  return (
-    <ul className="mt-3">
-      {order.map((key, index) => {
-        const label = CATEGORIES[key]
-        const weight = nearestWeight(thresholds.categories[key] ?? 1)
-        const moveBy = (by: -1 | 1) => onChange({ categoryOrder: move(order, key, by) })
-        return (
-          <li key={key} className="flex items-center gap-2 border-b border-line py-1">
-            <label className={`flex flex-1 items-center justify-between gap-4 ${weight === 0 ? 'text-slate' : ''}`}>
-              {label}
-              <select
-                className="bg-mist py-1 text-sm text-ink"
-                value={weight}
-                onChange={(event) => onChange({ categories: { ...thresholds.categories, [key]: Number(event.target.value) } })}
-              >
-                {WEIGHTS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <MoveButton name={`Posunout ${label} výš`} arrow="↑" isDisabled={index === 0} onClick={() => moveBy(-1)} />
-            <MoveButton name={`Posunout ${label} níž`} arrow="↓" isDisabled={index === order.length - 1} onClick={() => moveBy(1)} />
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-interface MoveButtonProps {
-  name: string
-  arrow: string
-  isDisabled: boolean
-  onClick: () => void
-}
-
-const MoveButton = ({ name, arrow, isDisabled, onClick }: MoveButtonProps) => (
-  <button type="button" aria-label={name} disabled={isDisabled} onClick={onClick} className="size-11 shrink-0 enabled:hover:bg-haze disabled:opacity-30">
-    {arrow}
-  </button>
-)
 
 interface SliderProps {
   label: string

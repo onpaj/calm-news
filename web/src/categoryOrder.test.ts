@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { fullOrder, move } from './categoryOrder'
+import { fullOrder, moveTo } from './categoryOrder'
 import { CATEGORIES } from './labels'
 
 test('full order puts the chosen categories first and keeps every category once', () => {
@@ -13,18 +13,17 @@ test('full order ignores a category that no longer exists', () => {
   expect(order).not.toContain('horoskopy')
 })
 
-test('move swaps a category with its neighbour and does not change the input', () => {
-  const order = Object.freeze(['a', 'b', 'c']) as string[]
-  expect(move(order, 'b', -1)).toEqual(['b', 'a', 'c'])
-  expect(move(order, 'b', 1)).toEqual(['a', 'c', 'b'])
-  expect(order).toEqual(['a', 'b', 'c'])
+test('move puts a category at the given place and does not change the input', () => {
+  const order = Object.freeze(['a', 'b', 'c', 'd']) as string[]
+  expect(moveTo(order, 'c', 0)).toEqual(['c', 'a', 'b', 'd'])
+  expect(moveTo(order, 'b', 3)).toEqual(['a', 'c', 'd', 'b'])
+  expect(order).toEqual(['a', 'b', 'c', 'd'])
 })
 
-test('move at either end changes nothing', () => {
-  expect(move(['a', 'b'], 'a', -1)).toEqual(['a', 'b'])
-  expect(move(['a', 'b'], 'b', 1)).toEqual(['a', 'b'])
+test.each([-1, 2])('move to place %i outside the list changes nothing', (index) => {
+  expect(moveTo(['a', 'b'], 'a', index)).toEqual(['a', 'b'])
 })
 
 test('moving a category that is not in the order changes nothing', () => {
-  expect(move(['a', 'b'], 'x', 1)).toEqual(['a', 'b'])
+  expect(moveTo(['a', 'b'], 'x', 1)).toEqual(['a', 'b'])
 })

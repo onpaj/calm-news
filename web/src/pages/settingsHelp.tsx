@@ -37,7 +37,7 @@ export const NEGATIVITY_HELP = (
 
 export const CATEGORIES_HELP = (
   <>
-    <p>Šipkami určíš, v jakém pořadí kategorie v přehledu a v e-mailu půjdou za sebou.</p>
+    <p>Tažením za úchyt vpravo určíš, v jakém pořadí kategorie v přehledu a v e-mailu půjdou za sebou. Když na úchyt jen klepneš, nabídne posun o místo i na začátek nebo na konec.</p>
     <p>Jak snadno se do přehledu dostanou události z dané kategorie. Rozhoduje hlavní kategorie události.</p>
     <ul>
       <li>Skrýt = neukáže se nic, ani zásadní události</li>
