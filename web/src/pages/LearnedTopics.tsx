@@ -7,6 +7,10 @@ import { useLoad } from '../useLoad'
 const MAX_LEVEL = 6
 const BUTTON_CLASS = 'py-2 text-sm underline underline-offset-4'
 
+/** Strongest first. The server cannot sort by the Czech alphabet, it runs without language data. */
+const byStrength = (a: TopicLevel, b: TopicLevel) =>
+  Math.abs(b.level) - Math.abs(a.level) || a.keyword.localeCompare(b.keyword, 'cs')
+
 /** What the overview has learned from "more like this" and "less like this". Acts at once, outside the settings form's saving. */
 export function LearnedTopics() {
   const { data, error } = useLoad('topics', api.topics)
@@ -19,7 +23,7 @@ export function LearnedTopics() {
   if (error) return <p className="mt-3 text-slate">Naučená témata se nepodařilo načíst.</p>
   if (!data) return null
 
-  const topics = isAllForgotten ? [] : data.filter(({ keyword }) => !hidden.has(keyword))
+  const topics = isAllForgotten ? [] : data.filter(({ keyword }) => !hidden.has(keyword)).sort(byStrength)
 
   const forget = async (keywords: string[], send: () => Promise<void>, onForgotten?: () => void) => {
     setHasFailed(false)

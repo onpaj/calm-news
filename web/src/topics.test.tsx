@@ -745,3 +745,10 @@ test('focus goes to the question before everything is forgotten, not to its butt
   expect(document.activeElement).not.toBe(document.body)
   expect(document.activeElement!.contains(screen.getByText(NOTHING_LEARNED))).toBe(true)
 })
+
+test('settings order topics by strength, then by the Czech alphabet', async () => {
+  const topics = [{ keyword: 'hokej', level: 2 }, { keyword: 'zdraví', level: 1 }, { keyword: 'čerpání', level: 1 }, { keyword: 'chmel', level: 1 }]
+  openSettings({ 'GET /api/profile/topics': [200, topics] })
+  await forgetButton('hokej')
+  expect(listedKeywords()).toEqual(['hokej', 'čerpání', 'chmel', 'zdraví'].map((keyword) => `Zapomenout ${keyword}`))
+})

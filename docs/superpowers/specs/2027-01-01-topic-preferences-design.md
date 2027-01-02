@@ -106,7 +106,7 @@ below 6.5; six "more" bring in events from 3.9 up.
 ### Which keywords an action moves
 
 The event's keywords of kind `topic`, `person` and `org`, the ones carried by the most articles
-first (ties alphabetically), at most 6. Places are left out: "Česko" or "Praha" would reach far
+first (ties by character code, which only has to be stable), at most 6. Places are left out: "Česko" or "Praha" would reach far
 beyond the story. These are the event's **topics**; the list API returns them with each event so
 that the web can name what an action will change.
 
@@ -191,7 +191,7 @@ same rules: touch and pen only, vertical scrolling untouched, a drag never opens
 ### Web — Settings
 
 A new section "Co se přehled naučil" after "Kategorie", with the usual help button. Two lists,
-"Více" and "Méně", strongest first; each row shows the keyword, its level as small marks (●●●○○○),
+"Více" and "Méně", strongest first, then by the Czech alphabet; each row shows the keyword, its level as small marks (●●●○○○),
 and a "Zapomenout" button. Under them "Zapomenout vše" with a confirmation step like "Smazat
 nastavení". The section acts at once and is not part of "Uložit nastavení". When nothing has been
 learned, one sentence explains how to teach the overview.
