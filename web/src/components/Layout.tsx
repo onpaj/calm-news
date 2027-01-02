@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
-import { Link, NavLink, Outlet } from 'react-router'
-import type { ApiError } from '../api'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { api, type ApiError } from '../api'
 import { UpdateBar } from './UpdateBar'
 
 /** Filled in by the build, see vite.config.ts. */
@@ -9,7 +9,31 @@ declare const __APP_VERSION__: string
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `py-2 underline-offset-4 hover:underline ${isActive ? 'font-semibold text-ink' : 'text-slate'}`
 
+/**
+ * Asked at the start and again after a page that signs a reader in, so a new device needs no reload.
+ * Not asked on those pages: opening an invitation link sends nothing until the button is clicked.
+ */
+function useIsAdmin() {
+  const { pathname } = useLocation()
+  const isSigningIn = pathname.startsWith('/pozvanka/') || pathname === '/profil'
+  const [isAdmin, setIsAdmin] = useState(false)
+  useEffect(() => {
+    if (isSigningIn) return
+    let isCurrent = true
+    api.profile().then(
+      (profile) => isCurrent && setIsAdmin(profile.isAdmin === true),
+      // Only decides whether to offer a link; the page itself asks the server and reports its own errors.
+      () => isCurrent && setIsAdmin(false),
+    )
+    return () => {
+      isCurrent = false
+    }
+  }, [isSigningIn])
+  return isAdmin
+}
+
 export function Layout({ children }: { children: ReactNode }) {
+  const isAdmin = useIsAdmin()
   return (
     // Clipped, so that an event swiped to the right does not make the page scroll sideways.
     <div className="mx-auto max-w-2xl overflow-x-clip px-5 pb-20 sm:px-8 lg:max-w-[67rem]">
@@ -25,6 +49,11 @@ export function Layout({ children }: { children: ReactNode }) {
           <NavLink to="/nastaveni" className={navClass}>
             Nastavení
           </NavLink>
+          {isAdmin && (
+            <NavLink to="/admin" className={navClass}>
+              Správa
+            </NavLink>
+          )}
         </nav>
       </header>
       <main>{children}</main>

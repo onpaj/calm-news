@@ -1,5 +1,7 @@
-import { Link, Route, Routes, useLocation } from 'react-router'
+import { Route, Routes, useLocation } from 'react-router'
 import { Layout, NarrowPage } from './components/Layout'
+import { NotFound } from './components/NotFound'
+import { Admin } from './pages/Admin'
 import { Detail } from './pages/Detail'
 import { Invite, OpenProfile } from './pages/Entry'
 import { Overview } from './pages/Overview'
@@ -17,17 +19,8 @@ export function App() {
           <Route path="/nastaveni" element={<Settings />} />
           <Route path="/pozvanka/:token" element={<Invite />} />
           <Route path="/profil" element={<OpenProfile />} />
-          <Route
-            path="*"
-            element={
-              <p className="py-16">
-                Tahle stránka neexistuje.{' '}
-                <Link to="/" className="underline underline-offset-4">
-                  Zpět na přehled
-                </Link>
-              </p>
-            }
-          />
+          <Route path="/admin" element={<Admin />} />
+          <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
     </Layout>
