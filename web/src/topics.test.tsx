@@ -717,3 +717,31 @@ test('forgetting topics also forgets the remembered overview', async () => {
   await answer('/api/profile/topics?keyword=hokej', 204)
   expect(recallOverview('key')).toBeUndefined()
 })
+
+test('focus moves to a neighbouring topic when one is forgotten', async () => {
+  const topics = [{ keyword: 'fotbal', level: 3 }, { keyword: 'hokej', level: 2 }, { keyword: 'daně', level: -1 }]
+  holdDeletes(openSettings({ 'GET /api/profile/topics': [200, topics] }))
+
+  await userEvent.click(await forgetButton('hokej'))
+  expect(document.activeElement).toBe(button('Zapomenout daně'))
+
+  await userEvent.click(button('Zapomenout daně'))
+  expect(document.activeElement).toBe(button('Zapomenout fotbal'))
+})
+
+test('focus stays in the section when the last topic is forgotten', async () => {
+  holdDeletes(openSettings({ 'GET /api/profile/topics': [200, [{ keyword: 'hokej', level: 2 }]] }))
+  await userEvent.click(await forgetButton('hokej'))
+  expect(document.activeElement).not.toBe(document.body)
+  expect(document.activeElement!.contains(screen.getByText(NOTHING_LEARNED))).toBe(true)
+})
+
+test('focus goes to the question before everything is forgotten, not to its button', async () => {
+  holdDeletes(openSettings())
+  await userEvent.click(await screen.findByRole('button', { name: 'Zapomenout vše' }))
+  expect(document.activeElement).toBe(screen.getByText(/Přehled zapomene všechna témata/))
+
+  await userEvent.click(button('Opravdu zapomenout vše'))
+  expect(document.activeElement).not.toBe(document.body)
+  expect(document.activeElement!.contains(screen.getByText(NOTHING_LEARNED))).toBe(true)
+})

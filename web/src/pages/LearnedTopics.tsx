@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, type TopicLevel } from '../api'
 import { forgetOverview } from '../overviewMemory'
 import { useLoad } from '../useLoad'
@@ -14,6 +14,7 @@ export function LearnedTopics() {
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
   const [isAllForgotten, setIsAllForgotten] = useState(false)
   const [hasFailed, setHasFailed] = useState(false)
+  const section = useRef<HTMLDivElement>(null)
 
   if (error) return <p className="mt-3 text-slate">Naučená témata se nepodařilo načíst.</p>
   if (!data) return null
@@ -34,16 +35,27 @@ export function LearnedTopics() {
       setHasFailed(true)
     }
   }
-  const forgetOne = (keyword: string) => void forget([keyword], () => api.forgetTopic(keyword))
-  const forgetAll = () =>
+  // The focus moves before the used button disappears, otherwise the keyboard would start again at the top of the page.
+  const focusSection = () => section.current?.focus({ preventScroll: true })
+  const forgetOne = (keyword: string, used: HTMLButtonElement) => {
+    const buttons = [...(section.current?.querySelectorAll<HTMLButtonElement>('li button') ?? [])]
+    const index = buttons.indexOf(used)
+    const neighbour = buttons[index + 1] ?? buttons[index - 1]
+    if (neighbour) neighbour.focus({ preventScroll: true })
+    else focusSection()
+    void forget([keyword], () => api.forgetTopic(keyword))
+  }
+  const forgetAll = () => {
+    focusSection()
     void forget(
       topics.map(({ keyword }) => keyword),
       api.forgetAllTopics,
       () => setIsAllForgotten(true),
     )
+  }
 
   return (
-    <>
+    <div ref={section} tabIndex={-1}>
       {topics.length === 0 ? (
         <p className="mt-3 text-slate">Zatím nic. V přehledu u události zvol „Více takových“ nebo „Méně takových“ a přehled se podle toho příště upraví.</p>
       ) : (
@@ -59,11 +71,17 @@ export function LearnedTopics() {
           Nepodařilo se to uložit. Zkus to znovu.
         </p>
       )}
-    </>
+    </div>
   )
 }
 
-function TopicList({ title, topics, onForget }: { title: string; topics: TopicLevel[]; onForget: (keyword: string) => void }) {
+interface TopicListProps {
+  title: string
+  topics: TopicLevel[]
+  onForget: (keyword: string, used: HTMLButtonElement) => void
+}
+
+function TopicList({ title, topics, onForget }: TopicListProps) {
   if (topics.length === 0) return null
   return (
     <>
@@ -73,7 +91,7 @@ function TopicList({ title, topics, onForget }: { title: string; topics: TopicLe
           <li key={keyword} className="flex items-center gap-4 border-b border-line">
             <span className="min-w-0 flex-1 py-2 wrap-anywhere">{keyword}</span>
             <LevelMarks level={Math.abs(level)} />
-            <button type="button" aria-label={`Zapomenout ${keyword}`} className={BUTTON_CLASS} onClick={() => onForget(keyword)}>
+            <button type="button" aria-label={`Zapomenout ${keyword}`} className={BUTTON_CLASS} onClick={(click) => onForget(keyword, click.currentTarget)}>
               Zapomenout
             </button>
           </li>
@@ -91,6 +109,9 @@ function LevelMarks({ level }: { level: number }) {
   )
 }
 
+/** The question, not the button in it: holding Enter would confirm at once. */
+const focusQuestion = (question: HTMLElement | null) => question?.focus({ preventScroll: true })
+
 function ForgetAll({ onConfirm }: { onConfirm: () => void }) {
   const [isConfirming, setIsConfirming] = useState(false)
   if (!isConfirming) {
@@ -102,7 +123,7 @@ function ForgetAll({ onConfirm }: { onConfirm: () => void }) {
   }
 
   return (
-    <p className="mt-4 text-sm">
+    <p ref={focusQuestion} tabIndex={-1} className="mt-4 text-sm">
       Přehled zapomene všechna témata.{' '}
       <button type="button" className="py-2 font-semibold text-rust underline underline-offset-4" onClick={onConfirm}>
         Opravdu zapomenout vše
