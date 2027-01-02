@@ -9,7 +9,7 @@ On touch, the two swipes on an event in the overview change places. The owner's 
 
 ## Current state
 
-Swiping works, in the opposite directions. Nothing of the swap is built.
+Before this change, swiping worked in the opposite directions:
 
 - `web/src/components/useSwipe.ts`: the gesture. `Direction` is `'left' | 'right' | 'back'`. Left calls
   `onSwipe` (toggle read), right calls `onOpenActions`, and back is the drag to the left that closes the
@@ -49,21 +49,54 @@ None discussed.
 - Everything public in the repository is in English; texts of the web app are in Czech (`CLAUDE.md`).
 - Pull request #22 (`feature/desktop-topic-actions`) is open and also changes `EventItem.tsx`,
   `TopicActions.tsx` and `topics.test.tsx`. It leaves `Swipe.tsx` and `useSwipe.ts` alone. Whichever
-  is merged second may have to resolve conflicts in the tests.
+  is merged second may have to resolve conflicts in the tests. It also adds `topicButtons.test.tsx`, where
+  "a finger on a device with a mouse opens no strip beside the buttons" drags to the right. Git will report
+  no conflict there, but after the swap that drag marks the event read, so it has to be turned to the left.
 
-## Open questions
+## Approaches
 
-All raised by the agent that wrote this spec, not by the owner.
+1. **Mirror the gesture in place (chosen).** Swap the meaning of left and right in `useSwipe.ts`, with the
+   signs that follow from it, and the sides of the two strips in `Swipe.tsx`. The public props, the names
+   and the structure stay. The diff is small, easy to check line by line, and stays clear of the files
+   pull request #22 changes, except the tests.
+2. **Name the swipes by what they do** (`read`, `open`, `back`) and multiply distances by one sign constant.
+   The next swap would be one line, but nobody asks for one, and every reader of the gesture would have to
+   translate through the sign.
+3. **Swap the callbacks in `EventItem.tsx` only.** Does not work: the strip with the actions stays open and
+   has buttons, the strip with the label does not, so the two swipes are not interchangeable.
 
-- Where do the strips go? Default: mirrored with the gesture, so each is uncovered on the side the
-  content moves away from: the read label at the left edge, the topic actions at the right edge.
-- How does the open strip close by dragging? Default: mirrored too, by a drag to the right. That drag
-  only closes the strip and does not mark the event read.
-- Should the earlier design documents be edited? Default: leave them as dated records and update only
-  `docs/implementation-plan.md`.
-- A swipe to the right that starts at the edge of the screen may be taken by the phone as its own "back"
-  gesture. Not checked on a device. Default: no special handling; list it in the PR for a check by hand.
+## Detailed behaviour
 
-## Next step
+| State | Drag | Result | Offset of the content |
+|---|---|---|---|
+| closed | right, at least 96 px | toggles read | follows the finger, 0 or more, no upper limit |
+| closed | left, at least 96 px, event with topics and no confirmation shown | opens the actions | 0 to -96 px |
+| closed | left, otherwise | nothing | 0 |
+| open | right, at least 10 px | closes the actions, read is not touched | -96 px to 0 |
+| open | left | nothing by the drag | -96 px |
 
-Settle the open questions with the defaults above, then plan and implement the swap, tests first.
+- A press on the content of an open item closes the strip at once, whatever the drag does next. Only a press
+  on one of the two actions leaves it open, so that is where the two "open" rows apply. Both as today.
+- The direction is decided once per drag, as today. Turning back never triggers the other swipe.
+- The strip with the read label is at the left edge, the strip with the actions at the right edge. The
+  content of each stays fixed to the outer edge while the strip grows, so it is uncovered, not pushed in.
+- The button "Více nebo méně takových" opens the same strip, so that one also appears at the right edge,
+  with a mouse too (until pull request #22 takes the strip away from the mouse).
+- The actions stay after the content in the document, so the order of Tab does not change.
+- `Layout.tsx` stays as it is. Only content moved to the right can make the page scroll sideways, which is
+  now the read swipe, and the comment there is still true.
+- Tests: the existing ones are turned to the new directions, with no case dropped. New ones fix the side of
+  each strip, and that a read event swiped to the right returns among the unread ones.
+
+## Autonomous decisions
+
+Made by the agent that built this, while the owner was away.
+
+- Approach 1, for the reasons above.
+- The strips are mirrored with the gesture (the default). A strip on the other side would be covered by the
+  content moving over it.
+- The open strip closes by a drag to the right, which does not mark the event read (the default).
+- The earlier design documents stay as dated records; only `docs/implementation-plan.md` is updated
+  (the default).
+- No special handling of the phone's own "back" gesture at the edge of the screen (the default). It needs a
+  check by hand on a device.
