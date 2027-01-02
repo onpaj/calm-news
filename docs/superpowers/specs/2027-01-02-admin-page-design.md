@@ -1,6 +1,7 @@
 # Admin page for invitations and readers
 
-Date: 2027-01-02. Status: approved by the owner on 2027-01-02. Nothing is built yet.
+Date: 2027-01-02. Status: approved by the owner on 2027-01-02; the approach to building it and the
+decisions under "Autonomous decisions" were added by the building agent the same day.
 
 ## Goal
 
@@ -34,6 +35,26 @@ Delivering invitations:
 - **E-mail from the application.** Uses the sender the digest already has. The sender address is
   unfamiliar, so messages may end in spam, and addresses have to be stored. **Chosen by the owner.**
   Copying stays as a fallback.
+
+How it is built (chosen on 2027-01-02 by the agent that builds it, after reading the code):
+
+- **1. Thin endpoints, the page composes.** The two lists return plain rows. The page works out the
+  state of an invitation, whether it still works, and how many other readers came through it. Handlers
+  use `CalmDbContext` directly, like the rest of the API. **Chosen:** it is the API this design already
+  lists, it keeps Czech wording in the web app, and it follows the existing code.
+- **2. One `GET /api/admin/overview` with ready-made rows.** One request instead of two, but it is not
+  the API below, it puts presentation on the server, and scripts would get states as text.
+- **3. Services and repositories between the endpoints and EF.** Testable without a database, but the
+  code base has no such layer and tests everything against real Postgres, so it would double the code.
+
+Where the web app learns that the reader is an admin:
+
+- **a. `Layout` loads `/api/profile` once.** One more request per start of the app. **Chosen.**
+- **b. A context shared with Settings.** Saves one request on one page for a new shared state.
+- **c. Remembering it in the browser.** The link could show to someone who is no longer an admin.
+
+The server stays the authority either way: `/admin` shows "Tahle stránka neexistuje." whenever the lists
+answer 401.
 
 ## Design
 
@@ -123,6 +144,44 @@ Pozvánky     [ Pro koho: ______ ] [ E-mail (nepovinný): ____________ ] [ Pozva
 - E2E: an admin creates an invitation, a second browser accepts it, the reader appears and is removed.
 - `docs/operations.md`: how to make a profile admin, and that its links are then admin credentials.
 
+## Autonomous decisions
+
+Made on 2027-01-02 by the agent that builds this, while the owner was away. Each is a call of the agent,
+not something the owner agreed to.
+
+1. Approach 1 and (a) above, for the reasons given there.
+2. `POST /api/admin/invites` and `.../send` answer with the row of the invitation as the list has it,
+   plus `isSent`: true or false when sending was tried, left out otherwise. `token` and `url` stay, so
+   scripts keep working. A failed send answers 200 with `isSent: false`, because the invitation exists
+   and the page must offer copying; only the log knows the reason.
+3. `.../send` answers 404 for an unknown token, 409 when the invitation has no address, is revoked or is
+   used up. A failed resend keeps the earlier `SentAt`.
+4. The log entry of a failed send has the type of the error and its message with the address replaced,
+   and not the exception itself, whose inner errors could hold the address. The token is not logged.
+5. `Profile.AdminId` gets the database default `gen_random_uuid()`, which Postgres evaluates for every
+   existing row, and a unique index. `Profile.InviteToken` is a foreign key that is set to null if an
+   invitation is ever deleted. A test migrates a database with rows from the previous migration.
+6. Accepting an invitation counts the use, erases the address and creates the profile in one
+   transaction. Today a failure between the two steps would lose a use.
+7. `PUT /api/admin/admins` answers 204, and 404 for an unknown access key. Status and jobs accept the
+   admin cookie too, because `RequireAdmin` guards the whole group, as the design says.
+8. Readers are listed newest first. "How many others came through the same invitation" is counted in
+   the page from the list of readers.
+9. The link "Správa" is loaded when the app starts and again after an invitation or a device link is
+   opened, so an admin sees it on a new device without reloading.
+10. The end-to-end test creates its invitation without an e-mail, so no run can send a message, whatever
+    the server is configured with. E-mail is covered by integration and web tests with a fake sender.
+11. Validation messages for the owner are Czech, like those for readers: the page shows them.
+12. Deleting one's own profile in Settings is unchanged, also for an admin. The admin key can always make
+    another profile admin.
+13. Removing a reader does not give the use back: "použito 2/5" stays 2/5.
+14. An invitation that is neither accepted nor revoked keeps its address; there is no expiry.
+15. Web tests of this work go into new files, and `web/src/App.test.tsx` is left alone where possible,
+    because the open pull request on swipe directions changes it.
+
+A fresh agent read this design as a builder on 2027-01-02 and found no question that would change the
+plan. Its assumptions are decisions 7, 13 and 14 and the notes on the cookie in Access.
+
 ## Left to the builder
 
 Component structure, exact wording of messages, and styling within the existing look.
@@ -155,4 +214,4 @@ None from the owner. Small choices are under Left to the builder.
 
 ## Next step
 
-Check this design against the current code, then write the implementation plan.
+The implementation plan, in `docs/superpowers/plans/`.
