@@ -13,7 +13,9 @@ const CANNOT_RESEND = 'Pozvánku už nejde poslat: je zrušená, vyčerpaná neb
 const invitations = async () => (await screen.findByRole('heading', { name: 'Pozvánky' })).closest('section')!
 /** A reader can have the same name as an invitation, so the row is looked up among the invitations. */
 const row = async (note: string) => (await within(await invitations()).findByText(note)).closest('li')!
-const button = (scope: HTMLElement, name: string) => within(scope).getByRole('button', { name })
+/** The accessible name of a row button goes on after its visible text, so it is looked up by how it starts. */
+const named = (text: string) => ({ name: new RegExp(`^${text}`) })
+const button = (scope: HTMLElement, name: string) => within(scope).getByRole('button', named(name))
 const calls = (fetchMock: ReturnType<typeof open>, method: string, url: string) =>
   fetchMock.mock.calls.filter(([calledUrl, init]) => calledUrl === url && (init?.method ?? 'GET') === method)
 const listLoads = (fetchMock: ReturnType<typeof open>) => calls(fetchMock, 'GET', '/api/admin/invites').length
@@ -116,7 +118,7 @@ test('invitations show their states', async () => {
   const parents = await row('Rodiče')
   expect(parents.textContent).toContain('použito 2/5')
   expect(parents.textContent).toContain('28. 12.')
-  expect(within(parents).queryByRole('button', { name: 'Poslat znovu' })).toBeNull()
+  expect(within(parents).queryByRole('button', named('Poslat znovu'))).toBeNull()
   expect(button(parents, 'Kopírovat')).toBeTruthy()
   expect(button(parents, 'Zrušit')).toBeTruthy()
 
@@ -239,7 +241,55 @@ describe('copying', () => {
   })
 })
 
+describe('row buttons for a screen reader', () => {
+  test('are named after the invitation and keep their visible text', async () => {
+    openAdmin({ 'GET /api/admin/invites': [200, [sentInvite, { ...unsentInvite, note: '' }]] })
+
+    const petr = await row('Petr')
+    for (const [name, text] of [
+      ['Poslat znovu pozvánku Petr', 'Poslat znovu'],
+      ['Kopírovat odkaz pozvánky Petr', 'Kopírovat'],
+      ['Zrušit pozvánku Petr', 'Zrušit'],
+    ] as const) {
+      expect(within(petr).getByRole('button', { name }).textContent).toBe(text)
+    }
+    expect(within(await row('Bez poznámky')).getByRole('button', { name: 'Zrušit pozvánku bez poznámky' })).toBeTruthy()
+  })
+
+  test('focus returns to the button after keeping the invitation', async () => {
+    openAdmin()
+    const petr = await row('Petr')
+
+    await userEvent.click(button(petr, 'Zrušit'))
+    await userEvent.click(button(petr, 'Ponechat'))
+
+    expect(document.activeElement).toBe(button(petr, 'Zrušit'))
+  })
+})
+
 describe('revoking', () => {
+  test('an invitation already revoked elsewhere is no error and the list is loaded again', async () => {
+    const fetchMock = openAdmin({ 'DELETE /api/admin/invites/petr': [404, null] })
+    const petr = await row('Petr')
+
+    await userEvent.click(button(petr, 'Zrušit'))
+    await userEvent.click(button(petr, 'Opravdu zrušit'))
+
+    await waitFor(() => expect(listLoads(fetchMock)).toBe(2))
+    await waitFor(() => expect((button(petr, 'Zrušit') as HTMLButtonElement).disabled).toBe(false))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('another failure of revoking is shown', async () => {
+    openAdmin({ 'DELETE /api/admin/invites/petr': [500, null] })
+    const petr = await row('Petr')
+
+    await userEvent.click(button(petr, 'Zrušit'))
+    await userEvent.click(button(petr, 'Opravdu zrušit'))
+
+    expect(await within(petr).findByRole('alert')).toBeTruthy()
+  })
+
   test('revoking asks first', async () => {
     const fetchMock = openAdmin({ 'DELETE /api/admin/invites/petr': [204, null] })
     const petr = await row('Petr')

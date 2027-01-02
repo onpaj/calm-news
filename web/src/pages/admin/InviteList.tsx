@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, ApiError, type AdminInvite } from '../../api'
 import { buttonClass } from './buttonClass'
 import { ConfirmRow } from './ConfirmRow'
@@ -6,6 +6,7 @@ import { isWorking, shortDate, stateLabel } from './inviteState'
 import { NoticeLine } from './NoticeLine'
 import { resendingResult, useAction } from './useAction'
 
+const NOT_FOUND = 404
 const CONFLICT = 409
 
 async function sendAgain(token: string) {
@@ -14,6 +15,15 @@ async function sendAgain(token: string) {
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== CONFLICT) throw error
     throw new ApiError(CONFLICT, 'Pozvánku už nejde poslat: je zrušená, vyčerpaná nebo nemá adresu.')
+  }
+}
+
+/** An invitation which is not there to revoke was revoked elsewhere, so what was asked for is done. */
+async function revokeIfStillThere(token: string) {
+  try {
+    await api.admin.revokeInvite(token)
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== NOT_FOUND) throw error
   }
 }
 
@@ -32,6 +42,8 @@ function InviteRow({ invite, reload }: { invite: AdminInvite; reload: () => Prom
   const [isLinkShown, setIsLinkShown] = useState(false)
   const { isBusy, notice, setNotice, run } = useAction(reload)
   const canUse = isWorking(invite)
+  const revokeButton = useRef<HTMLButtonElement>(null)
+  const subject = invite.note || 'bez poznámky'
 
   const copy = async () => {
     try {
@@ -48,26 +60,39 @@ function InviteRow({ invite, reload }: { invite: AdminInvite; reload: () => Prom
   const revoke = () =>
     run(async () => {
       setIsConfirming(false)
-      await api.admin.revokeInvite(invite.token)
+      await revokeIfStillThere(invite.token)
     })
 
   return (
     <li className="border-b border-line py-3">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
-        <span className="font-semibold break-words">{invite.note || 'Bez poznámky'}</span>
+        <span className="min-w-0 font-semibold wrap-anywhere">{invite.note || 'Bez poznámky'}</span>
         <span className="text-sm text-slate">{stateLabel(invite)}</span>
         <span className="text-sm break-all text-slate">{invite.email ?? shortDate(invite.createdAt)}</span>
         {canUse && (
           <div className="ml-auto flex flex-wrap gap-2">
             {invite.email !== null && (
-              <button type="button" className={buttonClass} disabled={isBusy} onClick={() => void run(() => sendAgain(invite.token))}>
+              <button
+                type="button"
+                className={buttonClass}
+                aria-label={`Poslat znovu pozvánku ${subject}`}
+                disabled={isBusy}
+                onClick={() => void run(() => sendAgain(invite.token))}
+              >
                 Poslat znovu
               </button>
             )}
-            <button type="button" className={buttonClass} onClick={() => void copy()}>
+            <button type="button" className={buttonClass} aria-label={`Kopírovat odkaz pozvánky ${subject}`} onClick={() => void copy()}>
               Kopírovat
             </button>
-            <button type="button" className={buttonClass} disabled={isBusy} onClick={() => setIsConfirming(true)}>
+            <button
+              ref={revokeButton}
+              type="button"
+              className={buttonClass}
+              aria-label={`Zrušit pozvánku ${subject}`}
+              disabled={isBusy}
+              onClick={() => setIsConfirming(true)}
+            >
               Zrušit
             </button>
           </div>
@@ -80,6 +105,7 @@ function InviteRow({ invite, reload }: { invite: AdminInvite; reload: () => Prom
           isDisabled={isBusy}
           onConfirm={() => void revoke()}
           onCancel={() => setIsConfirming(false)}
+          openerRef={revokeButton}
         />
       )}
       {isLinkShown && canUse && <p className="mt-2 font-mono text-sm break-all select-all">{invite.url}</p>}

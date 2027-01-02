@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, ApiError, type AdminInvite, type AdminReader } from '../../api'
 import { buttonClass } from './buttonClass'
 import { ConfirmRow } from './ConfirmRow'
@@ -53,6 +53,7 @@ function ReaderRow({ reader, canRevokeInvite, otherReaders, reload }: ReaderRowP
   const [isConfirming, setIsConfirming] = useState(false)
   const [shouldRevokeInvite, setShouldRevokeInvite] = useState(true)
   const { isBusy, notice, run } = useAction(reload)
+  const removeButton = useRef<HTMLButtonElement>(null)
 
   const ask = () => {
     setShouldRevokeInvite(true)
@@ -73,11 +74,18 @@ function ReaderRow({ reader, canRevokeInvite, otherReaders, reload }: ReaderRowP
   return (
     <li className="border-b border-line py-3">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
-        <span className="font-semibold break-words">{reader.name || 'Beze jména'}</span>
-        <span className="text-sm break-words text-slate">{origin(reader)}</span>
+        <span className="min-w-0 font-semibold wrap-anywhere">{reader.name || 'Beze jména'}</span>
+        <span className="min-w-0 text-sm wrap-anywhere text-slate">{origin(reader)}</span>
         <span className="text-sm text-slate">od {shortDate(reader.createdAt)}</span>
         {!reader.isAdmin && (
-          <button type="button" className={`ml-auto ${buttonClass}`} disabled={isBusy} onClick={ask}>
+          <button
+            ref={removeButton}
+            type="button"
+            className={`ml-auto ${buttonClass}`}
+            aria-label={`Odebrat čtenáře ${reader.name || 'beze jména'}`}
+            disabled={isBusy}
+            onClick={ask}
+          >
             Odebrat
           </button>
         )}
@@ -89,6 +97,7 @@ function ReaderRow({ reader, canRevokeInvite, otherReaders, reload }: ReaderRowP
           isDisabled={isBusy}
           onConfirm={() => void remove()}
           onCancel={() => setIsConfirming(false)}
+          openerRef={removeButton}
         >
           {canRevokeInvite && (
             <InviteChoice isRevoking={shouldRevokeInvite} onChange={setShouldRevokeInvite} otherReaders={otherReaders} />

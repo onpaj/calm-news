@@ -15,7 +15,8 @@ const removed: Reply = [204, null]
 
 const section = async () => (await screen.findByRole('heading', { name: 'Čtenáři' })).closest('section')!
 const row = async (name: string) => (await within(await section()).findByText(name)).closest('li')!
-const button = (scope: HTMLElement, name: string) => within(scope).getByRole('button', { name })
+/** The accessible name of a row button goes on after its visible text, so it is looked up by how it starts. */
+const button = (scope: HTMLElement, name: string) => within(scope).getByRole('button', { name: new RegExp(`^${name}`) })
 const deletions = (fetchMock: ReturnType<typeof open>) =>
   fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => url)
 
@@ -52,7 +53,23 @@ test('an invitation with an empty note is named without it', async () => {
   expect(invited.textContent).not.toContain('„')
 })
 
+test('the button is named after the reader and keeps its visible text', async () => {
+  openAdmin()
+
+  expect(within(await row('Petr')).getByRole('button', { name: 'Odebrat čtenáře Petr' }).textContent).toBe('Odebrat')
+  expect(within(await row('Beze jména')).getByRole('button', { name: 'Odebrat čtenáře beze jména' })).toBeTruthy()
+})
+
 describe('removing', () => {
+  test('focus returns to the button after keeping the reader', async () => {
+    openAdmin()
+    const reader = await askToRemove('Petr')
+
+    await userEvent.click(button(reader, 'Ponechat'))
+
+    expect(document.activeElement).toBe(button(reader, 'Odebrat'))
+  })
+
   test('removing asks first and revokes the invitation by default', async () => {
     const fetchMock = openAdmin({ [`DELETE ${petrUrl(true)}`]: removed })
     const reader = await askToRemove('Petr')
