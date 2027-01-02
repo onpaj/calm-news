@@ -76,10 +76,13 @@ None discussed.
 | open | left | nothing by the drag | -96 px |
 
 - A press on the content of an open item closes the strip at once, whatever the drag does next. Only a press
-  on one of the two actions leaves it open, so that is where the two "open" rows apply. Both as today.
+  on one of the two actions, or on the button that toggles the strip, leaves it open, so that is where the
+  two "open" rows apply. Both as today.
 - The direction is decided once per drag, as today. Turning back never triggers the other swipe.
 - The strip with the read label is at the left edge, the strip with the actions at the right edge. The
   content of each stays fixed to the outer edge while the strip grows, so it is uncovered, not pushed in.
+- Both strips start 4 px lower than the item and end 4 px higher. Only the strip at the left edge, under the
+  section heading, needs it, and that is now the read label; before, it was the actions.
 - The button "Více nebo méně takových" opens the same strip, so that one also appears at the right edge,
   with a mouse too (until pull request #22 takes the strip away from the mouse).
 - The actions stay after the content in the document, so the order of Tab does not change.
@@ -100,3 +103,8 @@ Made by the agent that built this, while the owner was away.
   (the default).
 - No special handling of the phone's own "back" gesture at the edge of the screen (the default). It needs a
   check by hand on a device.
+- The read strip gets the 4 px inset of the actions strip, found in a browser: without it the strip covered
+  the descenders of the section heading. The actions strip keeps its own, for headings that reach that far.
+- Minor review findings about tests are left for later: the exact thresholds and a drag to the left on an
+  open strip have no test of their own, as before. More edits to `topics.test.tsx` would mean more conflicts
+  with pull request #22.
