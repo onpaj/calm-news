@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using CalmNews.Infrastructure.Data;
 using CalmNews.Infrastructure.Llm;
 using CalmNews.Infrastructure.Pipeline;
@@ -10,15 +9,12 @@ namespace CalmNews.Api.Endpoints;
 
 public static class AdminEndpoints
 {
-    private const int TokenBytes = 18;
-
     public static void MapAdmin(this IEndpointRouteBuilder app)
     {
         var admin = app.MapGroup("/api/admin").AddEndpointFilter(Access.RequireAdmin);
         admin.MapGet("/status", StatusAsync);
         admin.MapPost("/jobs/{name}", RunJob);
-        admin.MapPost("/invites", CreateInviteAsync);
-        admin.MapDelete("/invites/{token}", RevokeInviteAsync);
+        admin.MapInviteAdmin();
         // Outside the group: an admin profile must not be able to make other admins.
         app.MapPut("/api/admin/admins", SetAdminAsync).AddEndpointFilter(Access.RequireAdminKey);
     }
@@ -69,19 +65,4 @@ public static class AdminEndpoints
                 .Select(s => new { s.Name, s.Enabled, s.Weight, s.LastFetchedAt, s.LastError, s.ErrorsInRow, s.SkipUntil }).ToListAsync(ct),
         });
     }
-
-    private static async Task<IResult> CreateInviteAsync(
-        CreateInviteDto dto, CalmDbContext db, TimeProvider time, IConfiguration config, CancellationToken ct)
-    {
-        var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(TokenBytes));
-        db.Invites.Add(new Invite { Token = token, Note = dto.Note, CreatedAt = time.GetUtcNow() });
-        await db.SaveChangesAsync(ct);
-        return Results.Ok(new { Token = token, Url = $"{(config["BaseUrl"] ?? "").TrimEnd('/')}/pozvanka/{token}" });
-    }
-
-    private static async Task<IResult> RevokeInviteAsync(string token, CalmDbContext db, TimeProvider time, CancellationToken ct) =>
-        await db.Invites.Where(i => i.Token == token && i.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(i => i.RevokedAt, time.GetUtcNow()), ct) == 1
-            ? Results.NoContent()
-            : Results.NotFound();
 }

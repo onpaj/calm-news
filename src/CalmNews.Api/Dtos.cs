@@ -179,5 +179,39 @@ public class PreferenceDto
 
 public class CreateInviteDto
 {
+    public string? Note { get; set; }
+
+    /// <summary>Where to send the invitation; when empty, nothing is sent.</summary>
+    public string? Email { get; set; }
+}
+
+public class InviteDto
+{
+    public string Token { get; set; } = "";
+    public string Url { get; set; } = "";
     public string Note { get; set; } = "";
+    public string? Email { get; set; }
+    public DateTimeOffset? SentAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? RevokedAt { get; set; }
+    public int Uses { get; set; }
+    public int MaxUses { get; set; }
+
+    /// <summary>Whether the e-mail went out just now; left out when sending was not tried.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IsSent { get; set; }
+
+    public static InviteDto From(Invite invite, string url, bool? isSent = null) => new()
+    {
+        Token = invite.Token,
+        Url = url,
+        Note = invite.Note,
+        Email = invite.Email,
+        SentAt = invite.SentAt,
+        CreatedAt = invite.CreatedAt,
+        RevokedAt = invite.RevokedAt,
+        Uses = invite.Uses,
+        MaxUses = Invite.MaxUses,
+        IsSent = isSent,
+    };
 }

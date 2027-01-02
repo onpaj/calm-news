@@ -32,7 +32,8 @@ public static class ServiceRegistration
         services.AddSingleton<IEmailSender>(config["Email:ConnectionString"] is { Length: > 0 } connection && config["Email:From"] is { Length: > 0 } from
             ? new AzureEmailSender(new EmailClient(connection), from)
             : new MissingEmailSender());
-        services.AddSingleton(new DigestEmail((config["BaseUrl"] ?? "").TrimEnd('/')));
+        var baseUrl = (config["BaseUrl"] ?? "").TrimEnd('/');
+        services.AddSingleton(new DigestEmail(baseUrl)).AddSingleton(new InviteEmail(baseUrl));
 
         services.AddScoped<UsageLog>().AddScoped<LlmRouter>().AddScoped<ClusterStore>().AddScoped<EventQuery>()
             .AddScoped<TopicStore>().AddScoped<WorkerStatsQuery>();

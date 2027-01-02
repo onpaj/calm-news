@@ -17,7 +17,9 @@ public sealed class AdminAccessTests(Postgres postgres) : IAsyncDisposable
     {
         { "GET", StatusUrl },
         { "POST", "/api/admin/jobs/collect" },
+        { "GET", "/api/admin/invites" },
         { "POST", "/api/admin/invites" },
+        { "POST", "/api/admin/invites/x/send" },
         { "DELETE", "/api/admin/invites/x" },
     };
 

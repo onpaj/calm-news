@@ -148,7 +148,7 @@ public sealed class World : TimeProvider, ILlmClient, IEmailSender, IFullTextCli
 
     public Task SendAsync(string to, EmailContentParts content, CancellationToken ct)
     {
-        if (IsEmailDown) throw new InvalidOperationException("e-mail is down");
+        if (IsEmailDown) throw new InvalidOperationException($"e-mail is down for {to}");
         Emails.Add((to, content));
         return Task.CompletedTask;
     }
