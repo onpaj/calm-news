@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, type MouseEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useNavigationType, useParams } from 'react-router'
 import { api, ApiError, type EventDetail } from '../api'
-import { DetailActions } from '../components/DetailActions'
+import { DetailActions, RefusedMark } from '../components/DetailActions'
 import { ExternalLink } from '../components/ExternalLink'
 import { Keywords } from '../components/Keywords'
 import { Loading, Problem } from '../components/Layout'
@@ -27,8 +27,14 @@ export function Detail() {
   const list = useMemo(() => data && [data], [data])
   // Here rather than in Event, so that a refusal is still announced after stepping to another event.
   const read = useReadToggles(list, markInOverview)
-  if (error?.status === NOT_FOUND) return <Problem error={new ApiError(NOT_FOUND, 'Tahle událost už v přehledu není. Starší události se po 30 dnech mažou.')} />
-  if (error) return <Problem error={error} />
+  if (error) {
+    return (
+      <>
+        <RefusedMark failedId={read.failedId} eventId={Number(id)} />
+        <Problem error={error.status === NOT_FOUND ? new ApiError(NOT_FOUND, 'Tahle událost už v přehledu není. Starší události se po 30 dnech mažou.') : error} />
+      </>
+    )
+  }
   return data ? <Event event={{ ...data, isRead: read.apply(data).isRead }} read={read} /> : <Loading />
 }
 

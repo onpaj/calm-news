@@ -267,3 +267,11 @@ test('mark and its return both refused after going back leave the event in the o
 
   expect(screen.getByRole('link', { name: first.title })).toBeTruthy()
 })
+
+test('refused mark is announced even when the next event does not load', async () => {
+  open('/', { 'PUT /api/events/7/read': [500, null], 'GET /api/events/8': [500, null] })
+  await openEvent(first)
+  await press('Přečteno')
+
+  expect(await screen.findByText(/u jiné události/)).toBeTruthy()
+})

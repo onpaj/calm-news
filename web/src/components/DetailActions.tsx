@@ -37,12 +37,18 @@ export function DetailActions({ event, failedId, onToggleRead, onStep }: DetailA
         </button>
         <span className="text-right">{next !== undefined && <Step to={next} state={state} label="Další" onStep={onStep} />}</span>
       </div>
-      {failedId !== undefined && (
-        <p role="alert" className="pb-3 text-center text-rust">
-          {failedId === event.id ? 'Nepodařilo se to uložit. Zkus to znovu.' : 'Změnu u jiné události se nepodařilo uložit.'}
-        </p>
-      )}
+      <RefusedMark failedId={failedId} eventId={event.id} />
     </div>
+  )
+}
+
+/** Also for an event that did not load, where there are no buttons. */
+export function RefusedMark({ failedId, eventId }: { failedId: number | undefined; eventId: number }) {
+  if (failedId === undefined) return null
+  return (
+    <p role="alert" className="pb-3 text-center text-sm text-rust">
+      {failedId === eventId ? 'Nepodařilo se to uložit. Zkus to znovu.' : 'Změnu u jiné události se nepodařilo uložit.'}
+    </p>
   )
 }
 
