@@ -29,13 +29,17 @@ detail buttons would be nice".
 - Marking in the detail updates the remembered overview, so the event is hidden on return without a
   request. A refused mark forgets the remembered overview. If the reader has already returned, the
   overview shows the event again with the error message. If they have stepped to another event, the
-  row there says that a change to another event was not saved.
+  page there says that a change to another event was not saved, even if that event does not load.
+- An event with a change still being saved is loaded only after the server has answered.
+- The second click of a double click does not mark, because the next event's button is in the same place.
 - The detail API returns `isRead`; the MCP answer, which uses the same DTO, leaves it out.
 
 ## Known limits
 
 - The overview returns to the same scroll offset. If the reader marked events above the one they
   opened, the rows below have moved up by then, so they land a little further down the list.
+- Offline, or when the server takes over 8 seconds, the service worker answers with the last loaded
+  detail, which can have an older read mark, or none if it was cached before this release.
 - Stepping to another event does not move the keyboard focus to it; no navigation in the app does.
 
 ## Decisions
