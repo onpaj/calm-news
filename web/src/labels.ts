@@ -1,4 +1,4 @@
-import type { ClaimStatus, Verdict } from './api'
+import type { ClaimStatus, KeywordKind, Verdict } from './api'
 
 export const CATEGORIES: Record<string, string> = {
   domestic_politics: 'Domácí politika',
@@ -38,6 +38,17 @@ export const CLAIMS: Record<ClaimStatus, string> = {
   disputed: 'Sporné',
   speculation: 'Spekulace',
 }
+
+export const KEYWORD_KINDS: Record<KeywordKind, string> = {
+  topic: 'Téma',
+  person: 'Osoba',
+  org: 'Organizace',
+  place: 'Místo',
+}
+
+const scoreFormat = new Intl.NumberFormat('cs', { maximumFractionDigits: 1 })
+
+export const score = (value: number) => scoreFormat.format(value)
 
 const FEW = 5
 

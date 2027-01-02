@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using CalmNews.Core.Articles;
 using CalmNews.Core.Profiles;
 using CalmNews.Core.Review;
+using CalmNews.Core.Triage;
 using CalmNews.Infrastructure.Data;
 using CalmNews.Infrastructure.Pipeline;
 
@@ -65,7 +66,11 @@ public class EventDetailDto : EventSummaryDto
     public ReviewDto? Review { get; set; }
     public List<ArticleDto> Articles { get; set; } = [];
 
-    public static EventDetailDto From(Cluster cluster, IEnumerable<ArticleEntity> articles, ClusterReview? review, ArticlePhoto? photo)
+    /// <summary>The most shared first.</summary>
+    public List<KeywordDto> Keywords { get; set; } = [];
+
+    /// <param name="articles">With their scores, the earliest first.</param>
+    public static EventDetailDto From(Cluster cluster, IReadOnlyList<ArticleEntity> articles, ClusterReview? review, ArticlePhoto? photo)
     {
         var dto = Fill(new EventDetailDto(), cluster, photo);
         dto.Review = review is null ? null : ReviewDto.From(review);
@@ -73,6 +78,8 @@ public class EventDetailDto : EventSummaryDto
         {
             Title = a.Title, Url = a.UrlCanonical, Source = a.Source.Name, PublishedAt = a.PublishedAt,
         })];
+        dto.Keywords = [.. KeywordMerge.Merge(articles.Select(a => a.Score).OfType<ArticleScore>().Select(s => s.Value.Keywords))
+            .Select(k => new KeywordDto { Text = k.Text, Kind = k.Kind })];
         return dto;
     }
 }
@@ -124,6 +131,12 @@ public class ArticleDto
     public string Url { get; set; } = "";
     public string Source { get; set; } = "";
     public DateTimeOffset PublishedAt { get; set; }
+}
+
+public class KeywordDto
+{
+    public string Text { get; set; } = "";
+    public KeywordKind Kind { get; set; }
 }
 
 public class ReadMarkDto

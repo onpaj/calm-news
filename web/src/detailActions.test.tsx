@@ -8,7 +8,7 @@ import { forgetOverview } from './overviewMemory'
 
 const first: EventDetail = {
   id: 7, title: 'Vláda schválila rozpočet', summary: 'Shrnutí.', category: 'economy', significance: 7, sourceCount: 3, articleCount: 4,
-  verdict: 'confirmed', lastArticleAt: '2027-01-01T05:00:00Z', isRead: false, review: null, articles: [],
+  verdict: 'confirmed', lastArticleAt: '2027-01-01T05:00:00Z', isRead: false, sensationalism: 2, negativity: 3, review: null, articles: [],
 }
 const second: EventDetail = { ...first, id: 8, title: 'Inflace zpomalila', verdict: null }
 const third: EventDetail = { ...first, id: 9, title: 'Koruna posílila' }

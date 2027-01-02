@@ -3,9 +3,11 @@ import { Link, useLocation, useNavigate, useNavigationType, useParams } from 're
 import { api, ApiError, type EventDetail } from '../api'
 import { DetailActions } from '../components/DetailActions'
 import { ExternalLink } from '../components/ExternalLink'
+import { Keywords } from '../components/Keywords'
 import { Loading, Problem } from '../components/Layout'
 import { Moon, VerdictLabel } from '../components/Moon'
 import { DetailPhoto } from '../components/Photo'
+import { Scores } from '../components/Scores'
 import { CATEGORIES, CLAIMS, hostOf, shortTime, sourceCount, VERDICTS } from '../labels'
 import { isPlainClick, markInOverview } from '../overviewMemory'
 import { useLoad } from '../useLoad'
@@ -50,14 +52,18 @@ function Event({ event, read }: { event: EventDetail; read: ReturnType<typeof us
       </p>
       <DetailActions event={event} failedId={read.failedId} onToggleRead={() => read.toggle(event)} onStep={read.dismissFailure} />
       <h1 className="mt-4 font-serif text-3xl leading-tight text-balance sm:text-4xl">{event.title}</h1>
-      <div className="mt-5 flex items-start gap-3">
-        <Moon verdict={event.verdict} size={28} />
-        <p className="text-sm">
-          <VerdictLabel verdict={event.verdict} /> · {sourceCount(event.sourceCount)}
-          <br />
-          <span className="text-slate">{VERDICTS[event.verdict ?? 'none'].hint}</span>
-        </p>
+      <div className="mt-5 grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-8">
+        <div className="flex items-start gap-3">
+          <Moon verdict={event.verdict} size={28} />
+          <p className="text-sm">
+            <VerdictLabel verdict={event.verdict} /> · {sourceCount(event.sourceCount)}
+            <br />
+            <span className="text-slate">{VERDICTS[event.verdict ?? 'none'].hint}</span>
+          </p>
+        </div>
+        <Scores event={event} />
       </div>
+      <Keywords keywords={event.keywords} />
       <DetailPhoto image={event.image} />
       <p className="mt-6 font-serif text-lg leading-relaxed">{event.summary}</p>
       {review && (

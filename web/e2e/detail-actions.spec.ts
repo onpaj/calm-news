@@ -19,6 +19,8 @@ const events: EventDetail[] = Array.from({ length: EVENT_COUNT }, (_, index) => 
   verdict: 'confirmed',
   lastArticleAt: '2027-01-01T05:00:00Z',
   isRead: false,
+  sensationalism: 2,
+  negativity: 3,
   review: {
     claims: Array.from({ length: 8 }, (_, claim) => ({ text: `Opravu číslo ${claim + 1} zaplatí kraj.`, status: 'confirmed', sources: ['https://example.cz/kraj'] })),
     context: 'Most je uzavřený pro nákladní dopravu od loňského léta.',
