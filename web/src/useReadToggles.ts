@@ -62,7 +62,8 @@ export function useReadToggles(list: List, onToggle: (id: number, isRead: boolea
     const request = next.isRead ? api.markRead(event.id, event.verdict) : api.markUnread(event.id)
     request.then(
       () => {
-        setFailedId(undefined)
+        // Another event's refusal still stands.
+        setFailedId((current) => (current === event.id ? undefined : current))
         server.current = { ...server.current, [event.id]: next.isRead }
       },
       () => {

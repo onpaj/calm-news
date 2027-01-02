@@ -275,3 +275,17 @@ test('refused mark is announced even when the next event does not load', async (
 
   expect(await screen.findByText(/u jiné události/)).toBeTruthy()
 })
+test('mark saved later does not hide that an earlier one was refused', async () => {
+  const refused = heldBack(500)
+  const saved = heldBack(204)
+  open('/', { 'PUT /api/events/7/read': refused.reply, 'PUT /api/events/8/read': saved.reply })
+  await openEvent(first)
+  await press('Přečteno')
+  await title(second)
+  await press('Přečteno')
+  await title(third)
+  await refused.settle()
+  await saved.settle()
+
+  expect(screen.getByRole('alert').textContent).toContain('u jiné události')
+})
