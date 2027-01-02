@@ -1,10 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-
-const ADMIN_KEY = process.env.E2E_ADMIN_KEY ?? 'e2e'
-
-/** A browser may or may not offer installing the app; this test is about the rest. */
-const ignoreInstallEvent = (page: Page) =>
-  page.addInitScript(() => window.addEventListener('beforeinstallprompt', (event) => event.stopImmediatePropagation(), true))
+import { ADMIN_KEY, ignoreInstallEvent } from './helpers'
 
 /** Names of the categories in Settings, from the top. */
 const rowLabels = async (page: Page) =>

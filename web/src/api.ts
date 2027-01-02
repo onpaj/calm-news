@@ -71,6 +71,31 @@ export interface Profile {
   digestEmail: string | null
   digestHour: number
   accessKey: string
+  /** Sent only by the server, which ignores it when the profile is saved. */
+  isAdmin?: boolean
+}
+
+export interface AdminInvite {
+  token: string
+  url: string
+  note: string
+  email: string | null
+  sentAt: string | null
+  createdAt: string
+  revokedAt: string | null
+  uses: number
+  maxUses: number
+  /** Only after an action that tried to send the e-mail. */
+  isSent?: boolean
+}
+
+export interface AdminReader {
+  adminId: string
+  name: string
+  createdAt: string
+  isAdmin: boolean
+  inviteToken: string | null
+  inviteNote: string | null
 }
 
 export interface TopicLevel {
@@ -134,4 +159,13 @@ export const api = {
   forgetAllTopics: () => request<void>('/api/profile/topics', 'DELETE'),
   acceptInvite: (token: string) => request<Profile>(`/api/invites/${encodeURIComponent(token)}/accept`, 'POST'),
   openProfile: (key: string) => request<Profile>(`/api/profile/open/${encodeURIComponent(key)}`, 'POST'),
+  admin: {
+    invites: () => request<AdminInvite[]>('/api/admin/invites'),
+    readers: () => request<AdminReader[]>('/api/admin/profiles'),
+    createInvite: (note: string, email: string) => request<AdminInvite>('/api/admin/invites', 'POST', { note, email }),
+    sendInvite: (token: string) => request<AdminInvite>(`/api/admin/invites/${encodeURIComponent(token)}/send`, 'POST'),
+    revokeInvite: (token: string) => request<void>(`/api/admin/invites/${encodeURIComponent(token)}`, 'DELETE'),
+    removeReader: (adminId: string, revokeInvite: boolean) =>
+      request<void>(`/api/admin/profiles/${encodeURIComponent(adminId)}?revokeInvite=${revokeInvite}`, 'DELETE'),
+  },
 }

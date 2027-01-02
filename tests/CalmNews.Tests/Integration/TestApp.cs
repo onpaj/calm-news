@@ -85,7 +85,7 @@ public sealed class TestApp(Postgres postgres, IReadOnlyDictionary<string, strin
 }
 
 /// <param name="Event">Name of the event, or null when the entry has none.</param>
-public sealed record LogEntry(LogLevel Level, string? Event, string Message);
+public sealed record LogEntry(LogLevel Level, string? Event, string Message, bool HasException);
 
 internal sealed class LogCapture : ILoggerProvider, ILogger
 {
@@ -100,7 +100,7 @@ internal sealed class LogCapture : ILoggerProvider, ILogger
     public bool IsEnabled(LogLevel logLevel) => true;
 
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-        _entries.Enqueue(new LogEntry(logLevel, eventId.Name, formatter(state, exception)));
+        _entries.Enqueue(new LogEntry(logLevel, eventId.Name, formatter(state, exception), exception is not null));
 
     public void Dispose()
     {
@@ -124,6 +124,9 @@ public sealed class World : TimeProvider, ILlmClient, IEmailSender, IFullTextCli
     public bool IsFailureFree { get; set; } = true;
     public string? FailsFor { get; set; }
     public bool IsEmailDown { get; set; }
+    /// <summary>Sending neither succeeds nor fails until the caller gives up.</summary>
+    public bool IsEmailStuck { get; set; }
+    public Exception? EmailFailure { get; set; }
     public bool JoinsCandidates { get; set; }
     public string Verdict { get; set; } = "confirmed";
     public List<LlmRequest> Triages { get; } = [];
@@ -148,7 +151,9 @@ public sealed class World : TimeProvider, ILlmClient, IEmailSender, IFullTextCli
 
     public Task SendAsync(string to, EmailContentParts content, CancellationToken ct)
     {
-        if (IsEmailDown) throw new InvalidOperationException("e-mail is down");
+        if (IsEmailStuck) return Task.Delay(Timeout.Infinite, ct);
+        if (EmailFailure is { } failure) throw failure;
+        if (IsEmailDown) throw new InvalidOperationException($"e-mail is down for {to}");
         Emails.Add((to, content));
         return Task.CompletedTask;
     }

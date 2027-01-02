@@ -22,6 +22,24 @@ internal static class ApiCalls
         return (client, (string)(await response.Content.ReadFromJsonAsync<JsonNode>(Ct))!["accessKey"]!);
     }
 
+    public static HttpClient KeyAdmin(TestApp app)
+    {
+        var client = app.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Admin-Key", TestApp.AdminKey);
+        return client;
+    }
+
+    /// <summary>A reader who was made admin, holding the profile cookie and no admin key.</summary>
+    public static async Task<(HttpClient Client, string Key)> CookieAdminAsync(TestApp app)
+    {
+        var (client, key) = await ReaderAsync(app);
+        (await SetAdminAsync(KeyAdmin(app), key, isAdmin: true)).EnsureSuccessStatusCode();
+        return (client, key);
+    }
+
+    public static Task<HttpResponseMessage> SetAdminAsync(HttpClient client, string accessKey, bool isAdmin) =>
+        client.PutAsJsonAsync("/api/admin/admins", new { accessKey, isAdmin }, Ct);
+
     public static Task<JsonNode?> GetAsync(HttpClient client, string url) => client.GetFromJsonAsync<JsonNode>(url, Ct);
 
     public static Task<HttpResponseMessage> PreferAsync(HttpClient client, long id, string direction) =>

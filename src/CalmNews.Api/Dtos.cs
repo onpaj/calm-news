@@ -158,6 +158,17 @@ public class ProfileDto
 
     /// <summary>Opens this profile on another device and in RSS readers; ignored on input.</summary>
     public Guid AccessKey { get; set; }
+
+    /// <summary>Whether this profile may use the admin page; ignored on input.</summary>
+    public bool IsAdmin { get; set; }
+}
+
+public class SetAdminDto
+{
+    public Guid AccessKey { get; set; }
+
+    /// <summary>Required, so that a request which leaves it out does not clear the flag.</summary>
+    public bool? IsAdmin { get; set; }
 }
 
 public class PreferenceDto
@@ -168,5 +179,52 @@ public class PreferenceDto
 
 public class CreateInviteDto
 {
+    public string? Note { get; set; }
+
+    /// <summary>Where to send the invitation; when empty, nothing is sent.</summary>
+    public string? Email { get; set; }
+}
+
+public class InviteDto
+{
+    public string Token { get; set; } = "";
+    public string Url { get; set; } = "";
     public string Note { get; set; } = "";
+    public string? Email { get; set; }
+    public DateTimeOffset? SentAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? RevokedAt { get; set; }
+    public int Uses { get; set; }
+    public int MaxUses { get; set; }
+
+    /// <summary>Whether the e-mail went out just now; left out when sending was not tried.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IsSent { get; set; }
+
+    public static InviteDto From(Invite invite, string url, bool? isSent = null) => new()
+    {
+        Token = invite.Token,
+        Url = url,
+        Note = invite.Note,
+        Email = invite.Email,
+        SentAt = invite.SentAt,
+        CreatedAt = invite.CreatedAt,
+        RevokedAt = invite.RevokedAt,
+        Uses = invite.Uses,
+        MaxUses = Invite.MaxUses,
+        IsSent = isSent,
+    };
+}
+
+/// <summary>A reader as the admin sees them, without anything that opens the profile.</summary>
+public class AdminProfileDto
+{
+    public Guid AdminId { get; set; }
+    public string Name { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+    public bool IsAdmin { get; set; }
+
+    /// <summary>The invitation the reader came from; null, as is the note, when unknown.</summary>
+    public string? InviteToken { get; set; }
+    public string? InviteNote { get; set; }
 }

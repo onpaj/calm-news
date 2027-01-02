@@ -40,18 +40,31 @@ public static class Access
         var key = header.StartsWith(Bearer, StringComparison.OrdinalIgnoreCase) ? header[Bearer.Length..] : http.Request.Cookies[CookieName];
         if (!Guid.TryParse(key, out var id)) return false;
 
-        var profile = await http.RequestServices.GetRequiredService<CalmDbContext>().Profiles.SingleOrDefaultAsync(p => p.Id == id, http.RequestAborted);
+        var profile = await Database(http).Profiles.SingleOrDefaultAsync(p => p.Id == id, http.RequestAborted);
         http.Items[ItemKey] = profile;
         return profile is not null;
     }
 
+    /// <summary>The admin key, or the cookie of an admin profile.</summary>
     public static async ValueTask<object?> RequireAdmin(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>
-        HasKey(context.HttpContext, "Admin:Key", "X-Admin-Key") ? await next(context) : Results.Unauthorized();
+        HasAdminKey(context.HttpContext) || await HasAdminCookieAsync(context.HttpContext) ? await next(context) : Results.Unauthorized();
+
+    public static async ValueTask<object?> RequireAdminKey(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>
+        HasAdminKey(context.HttpContext) ? await next(context) : Results.Unauthorized();
 
     public static async ValueTask<object?> RequireWorker(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>
         IsWorker(context.HttpContext) ? await next(context) : Results.Unauthorized();
 
     public static bool IsWorker(HttpContext http) => HasKey(http, "Worker:Key", "X-Worker-Key");
+
+    private static bool HasAdminKey(HttpContext http) => HasKey(http, "Admin:Key", "X-Admin-Key");
+
+    /// <summary>Only the cookie: a bearer token is what an MCP client holds, and it must not carry admin rights.</summary>
+    private static async Task<bool> HasAdminCookieAsync(HttpContext http) =>
+        Guid.TryParse(http.Request.Cookies[CookieName], out var id)
+        && await Database(http).Profiles.AnyAsync(p => p.Id == id && p.IsAdmin, http.RequestAborted);
+
+    private static CalmDbContext Database(HttpContext http) => http.RequestServices.GetRequiredService<CalmDbContext>();
 
     private static bool HasKey(HttpContext http, string setting, string header)
     {

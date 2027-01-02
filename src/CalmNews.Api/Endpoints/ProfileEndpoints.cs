@@ -1,4 +1,3 @@
-using System.Net.Mail;
 using CalmNews.Core.Profiles;
 using CalmNews.Infrastructure.Data;
 using CalmNews.Infrastructure.Pipeline;
@@ -9,11 +8,7 @@ namespace CalmNews.Api.Endpoints;
 public static class ProfileEndpoints
 {
     private const int MaxNameLength = 100;
-    private const int MaxEmailLength = 254;
     private const int LastHour = 23;
-
-    // Enough for one person and a few devices, not for a link that got out.
-    private const int MaxInviteUses = 5;
 
     public static void MapProfiles(this IEndpointRouteBuilder app)
     {
@@ -45,13 +40,20 @@ public static class ProfileEndpoints
     {
         // Opening the invitation again must not replace a profile the reader has already set up.
         if (await Access.FindProfileAsync(http)) return Results.Ok(ToDto(http.CurrentProfile()));
-        var used = await db.Invites.Where(i => i.Token == token && i.RevokedAt == null && i.Uses < MaxInviteUses)
-            .ExecuteUpdateAsync(s => s.SetProperty(i => i.Uses, i => i.Uses + 1), ct);
+
+        // One transaction, so that a failure cannot take a use of the invitation without making a profile.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var used = await db.Invites.Where(i => i.Token == token && i.RevokedAt == null && i.Uses < Invite.MaxUses)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(i => i.Uses, i => i.Uses + 1)
+                // Whoever the address belongs to has the invitation now, so it is not needed any more.
+                .SetProperty(i => i.Email, (string?)null), ct);
         if (used == 0) return Results.NotFound();
 
-        var profile = new Profile { Id = Guid.NewGuid(), CreatedAt = time.GetUtcNow() };
+        var profile = new Profile { Id = Guid.NewGuid(), CreatedAt = time.GetUtcNow(), InviteToken = token };
         db.Profiles.Add(profile);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         Access.SignIn(http, profile.Id);
         return Results.Ok(ToDto(profile));
     }
@@ -67,7 +69,7 @@ public static class ProfileEndpoints
     {
         var email = string.IsNullOrWhiteSpace(dto.DigestEmail) ? null : dto.DigestEmail.Trim();
         List<string> errors = [.. dto.Thresholds.Validate()];
-        if (email is not null && (email.Length > MaxEmailLength || !MailAddress.TryCreate(email, out var parsed) || parsed.Address != email)) errors.Add("E-mail nemá správný tvar.");
+        if (email is not null && !EmailAddress.IsValid(email)) errors.Add("E-mail nemá správný tvar.");
         if (dto.DigestHour is < 0 or > LastHour) errors.Add($"Hodina musí být 0–{LastHour}.");
         if (dto.Name.Length > MaxNameLength) errors.Add($"Jméno může mít nejvýš {MaxNameLength} znaků.");
         if (errors.Count > 0) return Results.BadRequest(string.Join(' ', errors));
@@ -92,5 +94,6 @@ public static class ProfileEndpoints
         DigestEmail = profile.DigestEmail,
         DigestHour = profile.DigestHour,
         AccessKey = profile.Id,
+        IsAdmin = profile.IsAdmin,
     };
 }

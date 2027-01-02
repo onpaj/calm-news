@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { EventSummary } from '../src/api'
 import { CATEGORIES } from '../src/labels'
+import { mockProfile } from './helpers'
 
 // The service worker would answer the requests before page.route sees them.
 test.use({ serviceWorkers: 'block', viewport: { width: 1280, height: 720 } })
+test.beforeEach(({ page }) => mockProfile(page))
 
 const EVENTS_PER_CATEGORY = 2
 const ROUNDING_PX = 1

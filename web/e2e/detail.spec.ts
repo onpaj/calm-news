@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test'
+import { mockProfile } from './helpers'
 
 // The service worker would bypass the mocks.
 test.use({ serviceWorkers: 'block' })
+test.beforeEach(({ page }) => mockProfile(page))
 
 const HINT = 'Jádro je pravdivé, ale zprávy ho podávají zavádějícím způsobem.'
 const MOON_SIZE = 28

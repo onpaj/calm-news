@@ -397,6 +397,10 @@ namespace CalmNews.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("Email")
+                        .HasColumnType("text")
+                        .HasColumnName("email");
+
                     b.Property<string>("Note")
                         .IsRequired()
                         .HasColumnType("text")
@@ -405,6 +409,10 @@ namespace CalmNews.Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
 
                     b.Property<int>("Uses")
                         .HasColumnType("integer")
@@ -459,6 +467,12 @@ namespace CalmNews.Infrastructure.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid>("AdminId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("admin_id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -470,6 +484,14 @@ namespace CalmNews.Infrastructure.Data.Migrations
                     b.Property<int>("DigestHour")
                         .HasColumnType("integer")
                         .HasColumnName("digest_hour");
+
+                    b.Property<string>("InviteToken")
+                        .HasColumnType("text")
+                        .HasColumnName("invite_token");
+
+                    b.Property<bool>("IsAdmin")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_admin");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -483,6 +505,13 @@ namespace CalmNews.Infrastructure.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_profiles");
+
+                    b.HasIndex("AdminId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_profiles_admin_id");
+
+                    b.HasIndex("InviteToken")
+                        .HasDatabaseName("ix_profiles_invite_token");
 
                     b.ToTable("profiles", (string)null);
                 });
@@ -658,6 +687,15 @@ namespace CalmNews.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_event_reads_profiles_profile_id");
+                });
+
+            modelBuilder.Entity("CalmNews.Infrastructure.Data.Profile", b =>
+                {
+                    b.HasOne("CalmNews.Infrastructure.Data.Invite", null)
+                        .WithMany()
+                        .HasForeignKey("InviteToken")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_profiles_invites_invite_token");
                 });
 
             modelBuilder.Entity("CalmNews.Infrastructure.Data.TopicPreference", b =>
