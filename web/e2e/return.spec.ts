@@ -20,6 +20,7 @@ const events: EventSummary[] = Array.from({ length: EVENT_COUNT }, (_, index) =>
   verdict: 'confirmed',
   lastArticleAt: '2027-01-01T05:00:00Z',
   isRead: false,
+  topics: [],
 }))
 
 const opened: EventDetail = {

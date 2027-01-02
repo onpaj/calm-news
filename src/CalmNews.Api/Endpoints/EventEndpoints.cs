@@ -23,11 +23,12 @@ public static class EventEndpoints
         events.MapGet("/{id:long}", DetailAsync);
         events.MapPut("/{id:long}/read", MarkReadAsync);
         events.MapDelete("/{id:long}/read", UnmarkReadAsync);
+        events.MapPost("/{id:long}/preference", PreferAsync);
         app.MapGet("/feed.xml", FeedAsync);
     }
 
     private static async Task<IResult> ListAsync(
-        HttpContext http, EventQuery query, TimeProvider time, DateTimeOffset? from, DateTimeOffset? to, string? category,
+        HttpContext http, EventQuery query, TopicStore topics, TimeProvider time, DateTimeOffset? from, DateTimeOffset? to, string? category,
         double? minSignificance, double? maxSensationalism, string? q, int? limit, bool? includeRead, CancellationToken ct)
     {
         if (category is not null && !TriageCategories.All.Contains(category)) return Results.BadRequest("Neznámá kategorie.");
@@ -44,14 +45,16 @@ public static class EventEndpoints
         };
         // Someone searching wants to find an event again, read or not.
         var hideRead = includeRead != true && string.IsNullOrWhiteSpace(q);
-        var filter = new EventFilter(start, end, thresholds, category, q, hideRead ? profile.Id : null);
+        var filter = new EventFilter(start, end, thresholds, category, q, hideRead ? profile.Id : null, await topics.LevelsAsync(profile.Id, ct));
         var found = category is null && string.IsNullOrWhiteSpace(q)
             ? await OverviewAsync(query, filter, limit, ct)
             : await query.FindAsync(filter, Math.Clamp(limit ?? DefaultEvents, 1, MaxEvents), ct);
         long[] ids = [.. found.Select(c => c.Id)];
         var read = hideRead ? FrozenSet<long>.Empty : await query.ReadIdsAsync(profile.Id, ids, ct);
         var photos = await query.PhotosAsync(ids, ct);
-        return Results.Ok(found.Select(c => ListedEventDto.From(c, read.Contains(c.Id), photos.GetValueOrDefault(c.Id))));
+        var keywords = await topics.KeywordsAsync(ids, ct);
+        return Results.Ok(found.Select(c => ListedEventDto.From(
+            c, read.Contains(c.Id), photos.GetValueOrDefault(c.Id), keywords.GetValueOrDefault(c.Id, []))));
     }
 
     /// <summary>Section by section. Only a limit that was asked for shortens it: the sections are capped already.</summary>
@@ -59,6 +62,16 @@ public static class EventEndpoints
     {
         var events = (await query.FindSectionsAsync(filter, new HashSet<long>(), ct)).SelectMany(s => s.Events);
         return [.. limit is { } max ? events.Take(Math.Clamp(max, 1, MaxEvents)) : events];
+    }
+
+    private static async Task<IResult> PreferAsync(
+        long id, PreferenceDto dto, HttpContext http, TopicStore topics, TimeProvider time, CancellationToken ct)
+    {
+        int? delta = dto.Direction switch { "more" => 1, "less" => -1, _ => null };
+        if (delta is null) return Results.BadRequest("Neznámý směr.");
+
+        var moved = await topics.MoveAsync(http.CurrentProfile().Id, id, delta.Value, time.GetUtcNow(), ct);
+        return moved is null ? Results.NotFound() : Results.Ok(moved);
     }
 
     private static async Task<IResult> DetailAsync(long id, CalmDbContext db, CancellationToken ct) =>

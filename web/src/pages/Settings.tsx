@@ -1,13 +1,22 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, type Profile, type Thresholds } from '../api'
 import { fullOrder, move } from '../categoryOrder'
+import { ExplainedFieldset } from '../components/ExplainedFieldset'
 import { useHelp } from '../components/Help'
 import { InstallSetting } from '../components/Install'
 import { Loading, Problem } from '../components/Layout'
 import { CATEGORIES } from '../labels'
 import { forgetOverview } from '../overviewMemory'
 import { useLoad } from '../useLoad'
-import { CATEGORIES_HELP, DIGEST_HELP, NEGATIVITY_HELP, SENSATIONALISM_HELP, SIGNIFICANCE_HELP } from './settingsHelp'
+import { LearnedTopics } from './LearnedTopics'
+import {
+  CATEGORIES_HELP,
+  DIGEST_HELP,
+  LEARNED_HELP,
+  NEGATIVITY_HELP,
+  SENSATIONALISM_HELP,
+  SIGNIFICANCE_HELP,
+} from './settingsHelp'
 
 const WEIGHTS = [
   { value: 0, label: 'Skrýt' },
@@ -86,6 +95,10 @@ function SettingsForm({ initial }: { initial: Profile }) {
 
       <ExplainedFieldset title="Kategorie" help={CATEGORIES_HELP}>
         <CategoryList thresholds={profile.thresholds} onChange={changeThresholds} />
+      </ExplainedFieldset>
+
+      <ExplainedFieldset title="Co se přehled naučil" help={LEARNED_HELP}>
+        <LearnedTopics />
       </ExplainedFieldset>
 
       <ExplainedFieldset title="Denní přehled e-mailem" help={DIGEST_HELP}>
@@ -185,21 +198,6 @@ const MoveButton = ({ name, arrow, isDisabled, onClick }: MoveButtonProps) => (
     {arrow}
   </button>
 )
-
-function ExplainedFieldset({ title, help, children }: { title: string; help: ReactNode; children: ReactNode }) {
-  const titleId = useId()
-  const { button, panel } = useHelp(title, help)
-  return (
-    <fieldset className="mt-12" aria-labelledby={titleId}>
-      <legend className="font-serif text-xl">
-        <span id={titleId}>{title}</span>
-        {button}
-      </legend>
-      {panel}
-      {children}
-    </fieldset>
-  )
-}
 
 interface SliderProps {
   label: string

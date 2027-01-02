@@ -19,6 +19,7 @@ const event = (id: number, category: string): EventSummary => ({
   verdict: 'confirmed',
   lastArticleAt: '2027-01-01T05:00:00Z',
   isRead: false,
+  topics: [],
   image: { url: 'https://i.test/most.png', source: 'Příklad', articleUrl: 'https://example.cz/most' },
 })
 const allCategories = Object.keys(CATEGORIES).flatMap((category, index) =>

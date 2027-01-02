@@ -11,7 +11,8 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 
 export function Layout({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto max-w-2xl px-5 pb-20 sm:px-8 lg:max-w-[67rem]">
+    // Clipped, so that an event swiped to the right does not make the page scroll sideways.
+    <div className="mx-auto max-w-2xl overflow-x-clip px-5 pb-20 sm:px-8 lg:max-w-[67rem]">
       <UpdateBar />
       <header className="flex items-baseline justify-between py-6 text-sm">
         <Link to="/" className="py-2 font-serif text-lg">

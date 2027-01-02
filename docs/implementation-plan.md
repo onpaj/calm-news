@@ -77,6 +77,7 @@ Tables in PostgreSQL, migrations through EF Core. Vectors have 512 dimensions (s
 | `profiles` | `id` (random UUID), `name`, `thresholds jsonb`, `digest_email`, `digest_hour`, `created_at` | `thresholds` holds the thresholds by category, the global minimum significance and the reader's order of categories. |
 | `invites` | `token`, `note`, `created_at`, `revoked_at` | Invitation links. |
 | `event_reads` | `profile_id`, `cluster_id`, `verdict`, `read_at` | What a reader marked as read, with the label they saw. |
+| `topic_preferences` | `profile_id`, `keyword`, `level`, `updated_at` | What a reader asked to see more or less of, one level per keyword. |
 | `digests` | `id`, `profile_id`, `date`, `cluster_ids`, `sent_at` | Prevents sending twice and repeating events. |
 | `llm_usage` | `day`, `stage`, `model`, `calls`, `input_tokens`, `output_tokens`, `searches` | The basis for the daily budget and cost tracking. |
 
@@ -177,10 +178,12 @@ Two technical matters the implementation takes into account:
 
 ### 5.7 Delivery
 
-- **Daily digest by e-mail** at the hour from the profile (default 7:00 Europe/Prague). It has a section per category, in the order from the profile, with at most 3 events each: the most significant ones of the last 24 hours that pass the thresholds of the profile and have not been in any digest yet.
+- **Daily digest by e-mail** at the hour from the profile (default 7:00 Europe/Prague). It has a section per category, in the order from the profile, with at most 3 events each: the first ones, in the order of the lists below, of the last 24 hours that pass the thresholds of the profile and have not been in any digest yet.
 - **Web/PWA**: a list of events with a filter by categories and thresholds, and the detail of an event with the verdict, claims and links to all sources.
 - **RSS output** `/feed.xml?profile=…` with the same content as the digest, for feed readers.
 - **MCP server** (phase 5): the tools `search_events`, `get_event`, `top_events` over the same database.
+
+Wherever the thresholds apply, significance × category weight is also multiplied by the topic factor, 1 + 0.05 × the event's topic level. That level is the reader's highest level above 0 plus their lowest level below 0 among the event's keywords of kind `topic`, `person` and `org`; levels go from −6 to +6 and a missing one counts as 0. An event of significance 6.5 or more ignores a factor below 1, and lists put these events first, ordered by significance alone; all others follow, ordered by significance × factor.
 
 ### 5.8 Retention
 
@@ -192,10 +195,13 @@ Size estimate: about 1,000–1,500 articles a day, so up to 45,000 rows in the 3
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/events?from&to&categories&minSignificance&maxSensationalism&q&includeRead` | A list of events; the thresholds from the profile can be overridden by parameters. Without a category and `q` it is ordered by category sections, at most 3 events each; otherwise by significance. Events the reader marked as read are left out unless `includeRead` is true or there is a search text `q`; each item says `isRead`. |
+| GET | `/api/events?from&to&categories&minSignificance&maxSensationalism&q&includeRead` | A list of events; the thresholds from the profile can be overridden by parameters. Without a category and `q` it is ordered by category sections, at most 3 events each; otherwise it is one list. Inside a section or the list, events of significance 6.5 or more come first, ordered by significance alone, and all others follow, ordered by significance × topic factor. The reader's topic levels change what is listed and the order of events under 6.5. Events the reader marked as read are left out unless `includeRead` is true or there is a search text `q`; each item says `isRead` and carries `topics`, the keywords an action would move. |
 | GET | `/api/events/{id}` | Detail: review, claims, articles, sources, keywords. |
 | PUT | `/api/events/{id}/read` | Marks the event as read, with the label the reader saw. |
 | DELETE | `/api/events/{id}/read` | Takes the mark back. |
+| POST | `/api/events/{id}/preference` | Asks for more or less of the event: `{ "direction": "more" \| "less" }` moves the level of each of its topics by one and returns the new levels. |
+| GET | `/api/profile/topics` | Every topic level of the profile. |
+| DELETE | `/api/profile/topics?keyword` | Forgets one keyword, or all of them without the parameter. |
 | GET / PUT | `/api/profile` | Thresholds and digest settings. |
 | POST | `/api/invites/{token}/accept` | Creates a profile and sets a cookie. |
 | GET | `/feed.xml` | RSS output. |
@@ -210,9 +216,9 @@ React + Vite + Tailwind, an installable PWA with an offline cache of the last lo
 
 Screens:
 
-1. **Digest**: today's events in sections by category, in the reader's order, as cards (neutral title, one sentence, verification label, number of sources).
+1. **Digest**: today's events in sections by category, in the reader's order, as cards (neutral title, one sentence, verification label, number of sources). On cards that have topics, a swipe to the right or a button asks for more or less of them. An action moves at most 6 topics, the ones carried by the most articles, and never places.
 2. **Event detail**: scores and keywords with pictograms, summary, claims with their status, context, what is not known, a list of source articles with the original headlines.
-3. **Settings**: a slider for the minimum significance, the maximum sensationalism, weighting or switching off individual categories, the order of categories, the e-mail and hour of the digest.
+3. **Settings**: a slider for the minimum significance, the maximum sensationalism, weighting or switching off individual categories, the order of categories, the e-mail and hour of the digest. The section "Co se přehled naučil" lists the learned topics and lets the reader forget them.
 
 The list is finite on purpose. No endless scrolling and no notification for every new story.
 

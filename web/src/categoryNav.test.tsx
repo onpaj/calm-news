@@ -8,7 +8,7 @@ import { forgetOverview } from './overviewMemory'
 
 const event = (id: number, category: string): EventSummary => ({
   id, title: `Událost ${id}`, summary: 'Shrnutí.', category, significance: 7, sourceCount: 3, articleCount: 4,
-  verdict: 'confirmed', lastArticleAt: '2027-01-04T05:00:00Z', isRead: false,
+  verdict: 'confirmed', lastArticleAt: '2027-01-04T05:00:00Z', isRead: false, topics: [],
 })
 const events = [event(1, 'sport'), event(2, 'economy'), event(3, 'economy'), event(4, '')]
 

@@ -5,8 +5,8 @@ namespace CalmNews.Tests.Profiles;
 
 public class ThresholdsTests
 {
-    private static EventFacts Event(double significance = 6, double sensationalism = 2, double negativity = 2, string main = "economy") =>
-        new(significance, sensationalism, negativity, TestData.Score(5, main).Categories);
+    private static EventFacts Event(double significance = 6, double sensationalism = 2, double negativity = 2, string main = "economy", double topicLevel = 0) =>
+        new(significance, sensationalism, negativity, TestData.Score(5, main).Categories, topicLevel);
 
     [Fact]
     public void Filters_by_significance_and_sensationalism()
@@ -36,6 +36,27 @@ public class ThresholdsTests
 
         Assert.False(thresholds.Accepts(Event(5, negativity: 8)));
         Assert.True(thresholds.Accepts(Event(6.5, negativity: 8)));
+    }
+
+    [Fact]
+    public void Topic_level_raises_or_lowers_the_bar_a_little()
+    {
+        var thresholds = new Thresholds { MinSignificance = 5 };
+
+        Assert.False(thresholds.Accepts(Event(5.2, topicLevel: -1)));
+        Assert.True(thresholds.Accepts(Event(5.3, topicLevel: -1)));
+        Assert.False(thresholds.Accepts(Event(3.8, topicLevel: 6)));
+        Assert.True(thresholds.Accepts(Event(3.9, topicLevel: 6)));
+    }
+
+    [Fact]
+    public void Important_news_is_shown_whatever_the_topic_level()
+    {
+        var thresholds = new Thresholds { MinSignificance = 5, Categories = new() { ["sport"] = 0 } };
+
+        Assert.False(thresholds.Accepts(Event(6.4, topicLevel: -6)));
+        Assert.True(thresholds.Accepts(Event(6.5, topicLevel: -6)));
+        Assert.False(thresholds.Accepts(Event(9, main: "sport", topicLevel: 6)));
     }
 
     [Theory]

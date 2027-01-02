@@ -5,7 +5,8 @@ import { categoryLabel, sourceCount } from '../labels'
 import { Moon, VerdictLabel } from './Moon'
 import { Thumbnail } from './Photo'
 import { ReadButton } from './ReadButton'
-import { SwipeLeft } from './SwipeLeft'
+import { Swipe } from './Swipe'
+import { TopicActions, TopicChoices, useTopicActions, type TopicMemory } from './TopicActions'
 
 interface EventItemProps {
   event: EventSummary
@@ -14,17 +15,29 @@ interface EventItemProps {
   onToggleRead: () => void
   /** The link to the event was clicked. */
   onOpen: (click: MouseEvent) => void
+  topicMemory: TopicMemory
 }
 
-export function EventItem({ event, isInSection, onToggleRead, onOpen }: EventItemProps) {
+export function EventItem({ event, isInSection, onToggleRead, onOpen, topicMemory }: EventItemProps) {
   const Title = isInSection ? 'h3' : 'h2'
-  const titleId = `udalost-${event.id}`
+  const topicActions = useTopicActions(event, topicMemory)
+  const { titleId } = topicActions
+  const hasTopics = event.topics.length > 0
+  // Opening the actions again would replace the confirmation and its way back.
+  const canOpenActions = topicActions.state.step !== 'done'
   const toggleLabel = event.isRead ? 'Vrátit mezi nepřečtené' : 'Přečteno'
   // Not the line with the label: its warning colour would be too faint to read.
   const dimmed = event.isRead ? 'opacity-70' : ''
 
   return (
-    <SwipeLeft label={toggleLabel} onSwipe={onToggleRead}>
+    <Swipe
+      label={toggleLabel}
+      onSwipe={onToggleRead}
+      actions={hasTopics && <TopicChoices actions={topicActions} />}
+      isActionsOpen={topicActions.state.step === 'menu'}
+      onOpenActions={canOpenActions ? topicActions.open : undefined}
+      onCloseActions={topicActions.close}
+    >
       <article className="group relative grid grid-cols-[2.5rem_minmax(0,1fr)_auto] py-6 lg:py-8">
         <div className={`pt-1.5 ${dimmed}`}>
           <Moon verdict={event.verdict} />
@@ -47,6 +60,7 @@ export function EventItem({ event, isInSection, onToggleRead, onOpen }: EventIte
               {!isInSection && ` · ${categoryLabel(event.category)}`}
             </p>
             <ReadButton label={toggleLabel} isRead={event.isRead} describedBy={titleId} onClick={onToggleRead} />
+            {hasTopics && <TopicActions actions={topicActions} />}
           </div>
         </div>
         {/* Lets clicks through to the stretched link, which a dimmed thumbnail would cover. */}
@@ -54,6 +68,6 @@ export function EventItem({ event, isInSection, onToggleRead, onOpen }: EventIte
           <Thumbnail image={event.image} />
         </div>
       </article>
-    </SwipeLeft>
+    </Swipe>
   )
 }

@@ -35,7 +35,7 @@ public static class ServiceRegistration
         services.AddSingleton(new DigestEmail((config["BaseUrl"] ?? "").TrimEnd('/')));
 
         services.AddScoped<UsageLog>().AddScoped<LlmRouter>().AddScoped<ClusterStore>().AddScoped<EventQuery>()
-            .AddScoped<WorkerStatsQuery>();
+            .AddScoped<TopicStore>().AddScoped<WorkerStatsQuery>();
         services.AddScoped<IngestStep>().AddScoped<EmbedStep>().AddScoped<ClusterStep>().AddScoped<TriageStep>()
             .AddScoped<MergeStep>().AddScoped<ReviewStep>().AddScoped<DigestStep>().AddScoped<RetentionStep>();
         return services.AddSingleton<PipelineRunner>();
