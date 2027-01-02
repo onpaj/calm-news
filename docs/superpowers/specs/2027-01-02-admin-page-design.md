@@ -178,6 +178,10 @@ not something the owner agreed to.
 14. An invitation that is neither accepted nor revoked keeps its address; there is no expiry.
 15. Web tests of this work go into new files, and `web/src/App.test.tsx` is left alone where possible,
     because the open pull request on swipe directions changes it.
+16. Added after the code review: sending an invitation is cut off after 10 seconds
+    (`Email:InviteSendTimeoutSeconds`) and then reported as not sent. The Azure-managed domain allows
+    5 e-mails a minute and 10 an hour, and the client would otherwise wait out the limit for minutes.
+17. `main` was merged into the branch before pushing, and all test suites were run again on the result.
 
 A fresh agent read this design as a builder on 2027-01-02 and found no question that would change the
 plan. Its assumptions are decisions 7, 13 and 14 and the notes on the cookie in Access.
