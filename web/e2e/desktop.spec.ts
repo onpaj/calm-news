@@ -143,3 +143,38 @@ test('the highlighted category scrolls into view in a low window', async ({ page
   await expect(current(page)).toHaveText('Z regionů')
   await expect(current(page)).toBeInViewport()
 })
+
+test('more and less are buttons under the event, and the confirmation takes their place', async ({ page }, info) => {
+  const topics = ['hokej', 'sparta praha', 'přestupy hráčů', 'národní hokejová liga', 'extraliga ledního hokeje', 'hokejová reprezentace']
+  const [withTopics, ...others] = allCategories
+  await page.route((url) => url.pathname.endsWith('/preference'), (route) =>
+    route.fulfill({ json: topics.map((keyword) => ({ keyword, level: -1 })) }),
+  )
+  await open(page, [{ ...withTopics!, topics }, ...others])
+  const article = page.getByRole('article').first()
+  const more = article.getByRole('button', { name: 'Více takových' })
+  const less = article.getByRole('button', { name: 'Méně takových' })
+  await expect(article.getByRole('button', { name: 'Více nebo méně takových' })).toBeHidden()
+  await page.waitForTimeout(1500)
+
+  const title = (await article.getByRole('heading').boundingBox())!
+  const scores = (await article.getByRole('list', { name: 'Hodnocení' }).boundingBox())!
+  const [moreBox, lessBox] = [(await more.boundingBox())!, (await less.boundingBox())!]
+  expect(moreBox.x).toBeCloseTo(title.x, 0)
+  expect(moreBox.y).toBeGreaterThan(scores.y + scores.height)
+  expect(lessBox.y).toBeCloseTo(moreBox.y, 0)
+  const before = (await article.boundingBox())!
+  await less.hover()
+  await page.screenshot({ path: info.outputPath('buttons.png') })
+
+  await less.click()
+  await expect(article.getByText('Příště méně: hokej, sparta praha a další 4.')).toBeVisible()
+  await expect(less).toBeHidden()
+  const after = (await article.boundingBox())!
+  expect([after.x, after.height]).toEqual([before.x, before.height])
+  await expect(page).toHaveURL('/')
+  await page.screenshot({ path: info.outputPath('confirmed.png') })
+
+  await article.getByRole('button', { name: 'Zpět' }).click()
+  await expect(less).toBeVisible()
+})

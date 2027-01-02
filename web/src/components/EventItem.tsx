@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import type { EventSummary } from '../api'
 import type { FromOverview } from '../eventOrder'
 import { categoryLabel, readLabel, sourceCount } from '../labels'
+import { useFinePointer } from '../useFinePointer'
 import { Moon, VerdictLabel } from './Moon'
 import { Thumbnail } from './Photo'
 import { ReadButton } from './ReadButton'
@@ -25,8 +26,11 @@ interface EventItemProps {
 export function EventItem({ event, isInSection, order, onToggleRead, onOpen, topicMemory }: EventItemProps) {
   const Title = isInSection ? 'h3' : 'h2'
   const topicActions = useTopicActions(event, topicMemory)
+  const hasFinePointer = useFinePointer()
   const { titleId } = topicActions
   const hasTopics = event.topics.length > 0
+  // Only one form of the actions: with a mouse they are buttons, and a finger on the same device gets those too.
+  const hasStrip = hasTopics && !hasFinePointer
   // Opening the actions again would replace the confirmation and its way back.
   const canOpenActions = topicActions.state.step !== 'done'
   const toggleLabel = readLabel(event.isRead)
@@ -37,8 +41,8 @@ export function EventItem({ event, isInSection, order, onToggleRead, onOpen, top
     <Swipe
       label={toggleLabel}
       onSwipe={onToggleRead}
-      actions={hasTopics && <TopicChoices actions={topicActions} />}
-      isActionsOpen={topicActions.state.step === 'menu'}
+      actions={hasStrip && <TopicChoices actions={topicActions} />}
+      isActionsOpen={hasStrip && topicActions.state.step === 'menu'}
       onOpenActions={canOpenActions ? topicActions.open : undefined}
       onCloseActions={topicActions.close}
     >
@@ -68,8 +72,9 @@ export function EventItem({ event, isInSection, order, onToggleRead, onOpen, top
               <Scores event={event} isInline />
             </div>
             <ReadButton label={toggleLabel} isRead={event.isRead} describedBy={titleId} onClick={onToggleRead} />
-            {hasTopics && <TopicActions actions={topicActions} />}
+            {hasTopics && !hasFinePointer && <TopicActions actions={topicActions} hasButtons={false} />}
           </div>
+          {hasTopics && hasFinePointer && <TopicActions actions={topicActions} hasButtons />}
         </div>
         {/* Lets clicks through to the stretched link, which a dimmed thumbnail would cover. */}
         <div className={`pointer-events-none ${dimmed}`}>

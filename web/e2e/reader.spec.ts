@@ -29,12 +29,13 @@ test('reader accepts an invitation, changes settings and comes back from another
   const first = page.getByRole('article').first()
   let hasAskedForLess = false
   if (await first.isVisible()) {
-    // An event without topics has no such button.
+    // On touch the choices wait behind this button, with a mouse they are in the article. Without topics there is neither.
     const ask = first.getByRole('button', { name: 'Více nebo méně takových' })
-    if (await ask.isVisible()) {
-      await ask.click()
+    const less = first.getByRole('button', { name: 'Méně takových', exact: true })
+    if (await ask.or(less).isVisible()) {
+      if (await ask.isVisible()) await ask.click()
       // The strip with the choices lies beside the article, not inside it.
-      await page.getByRole('button', { name: 'Méně takových', exact: true }).click()
+      await page.getByRole('button', { name: 'Méně takových', exact: true }).first().click()
       await expect(first.getByText(/Příště méně:/)).toBeVisible()
       // The strip slides shut.
       await page.waitForTimeout(700)

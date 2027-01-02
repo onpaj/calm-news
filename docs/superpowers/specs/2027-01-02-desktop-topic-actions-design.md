@@ -1,7 +1,7 @@
 # Topic actions that fit the desktop — design
 
-Date: 2027-01-02. Status: proposal. The owner asked for a better desktop UX and has not chosen a
-direction yet.
+Date: 2027-01-02. Status: approved by the owner on 2027-01-02, after comparing screenshots of a
+prototype.
 
 ## Goal
 
@@ -36,46 +36,51 @@ What is wrong with a mouse, seen in screenshots at 1280 px (taken just before PR
 - It takes two clicks, the second one far from the first: button in the text, choices at the left edge.
 - The long underlined label repeats on every event.
 
-Nothing of the design below is built.
-
 ## Design
 
-Proposed by the previous session; the owner has not seen it.
-
-With a fine pointer there is no strip and no menu. Two small icon buttons, plus and minus, sit in the
-left column under the "Přečteno" icon, in the same size, stroke and colours:
+With a fine pointer there is no strip and no menu. Two buttons with words have a row of their own under
+the metadata line, aligned with the text of the event:
 
 ```
  ●    Sparta podepsala útočníka z NHL              [photo]
  ✓    Klub oznámil dvouletou smlouvu …             [     ]
- +    Potvrzeno · 3 zdroje   ◎ 6  …
- −
+      Potvrzeno · 3 zdroje   ◎ 6  …
+      [+ Více takových]  [− Méně takových]
 ```
 
-- One click sends the action. Nothing moves; the confirmation line with "Zpět" appears in the
-  metadata line, as today, and the two icons go away while it holds.
-- The tooltip and accessible name start with "Více takových" or "Méně takových". The tooltip also names
-  the topics, so the reader knows what will change before clicking.
-- The icons are muted and get the accent colour on hover and focus, like the "Přečteno" icon.
-- The text button is hidden with a fine pointer. Touch keeps the button, the swipe and the strip as
-  they are.
-- A failure shows today's message in the metadata line and the icons stay.
+- One click sends the action. The confirmation with "Zpět" takes the place of the buttons in the same
+  row, which keeps its height when the confirmation fits on one line.
+- The buttons are always visible: thin border and muted text, the accent colour on hover. The browser's
+  tooltip names the topics the action would move.
+- The text button "Více nebo méně takových" is only on touch, with the swipe and the strip as they are.
+- A failure shows today's message in the row and the buttons stay.
+- After "Zpět" or a failure the focus returns to the button the reader used.
+- The confirmation is shortened on every device: with four or more topics it names two and the number
+  of the others, "Příště méně: hokej, sparta praha a další 4." There are at most six topics, so the
+  number is 2 to 4 and the Czech form is always right.
+
+The form is chosen in code by `(pointer: fine)`, the query behind `pointer-fine`, and not by CSS: only
+one form is in the page, so no action exists twice. On a laptop with a touchscreen a finger therefore gets
+the buttons too; the swipe to the right does nothing there, the swipe to the left still marks as read.
 
 ## Decisions
 
-- **The desktop form is to be redesigned.** The owner's request: the current one is ugly.
+By the owner:
+
+- **Buttons under the event**, not icons in the left column: under the "Přečteno" icon they would be
+  misleading, as if they belonged to it.
+- **Always visible, a shortened confirmation, no actions in the event detail.** Proposed with the
+  prototype and approved.
 
 ## Rejected options
 
-None by the owner. Alternatives considered by the previous session, all still open:
+- **Icons under the "Přečteno" icon**, always visible or on hover: misleading, see above.
+- **A small popover at the text button.** Two clicks, the long label stays on every event, and it covers
+  the heading of the next event.
+- **Two text links in the metadata line.** The line is already full.
+- **Thumbs up and down.** They read as a rating of the event, not as a wish for its topics.
 
-- **A small popover at the text button** with the two choices. Nothing moves either, but it keeps two
-  clicks and the long label on every event.
-- **Two text links in the metadata line**, "Více" and "Méně". Simple, but the line is already full of
-  the verdict, sources and scores.
-- **Icons only on hover of the event.** The calmest page, but the feature is hard to discover, and the
-  keyboard needs a separate rule.
-- **Thumbs up and down.** Familiar, but they read as a rating of the event, not as a wish for its topics.
+The cost of the chosen form: events with topics are a little taller, short ones most noticeably.
 
 ## Constraints
 
@@ -84,25 +89,8 @@ None by the owner. Alternatives considered by the previous session, all still op
 - Buttons stay above the stretched link of the event (`relative z-10`), so a click does not open the
   detail.
 - No change to the API, the levels or the behaviour on touch. A device can have both inputs: decide by
-  `pointer-fine`, as `ReadButton` does, not by width.
-- An event without topics shows no controls. Short events without a photo must have room for the whole
-  left column.
+  the pointer, as `ReadButton` does, not by width.
+- An event without topics shows no controls.
 - Texts for readers are Czech; code, comments, docs and commits are English. No new npm packages.
-- Tests: unit tests in `web/src/topics.test.tsx` and `returnToEvent.test.tsx` use the text button, and
-  jsdom does not apply `pointer-fine`; check the real layout in `web/e2e/desktop.spec.ts`.
-
-## Open questions
-
-All raised by the previous session:
-
-- Which direction: icons in the left column (recommended), the popover, or icons on hover?
-- If icons: always visible and muted (recommended), or only on hover and focus?
-- Is the confirmation line part of what the owner finds ugly? With six long topics it can wrap to
-  several lines; it could name two or three and "a další".
-- Should the event detail offer the actions as well? It does not today, and it is outside this goal
-  unless the owner wants it.
-
-## Next step
-
-Build a quick prototype of the recommended direction and of the popover, take screenshots of the idle,
-chosen and hover states at 1280 px next to the current look, and let the owner choose.
+- Tests: jsdom has no `matchMedia`, so unit tests get the touch form unless they stub it. The real
+  layout is checked in `web/e2e/desktop.spec.ts`.
