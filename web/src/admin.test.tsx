@@ -10,7 +10,9 @@ const COPY_IT = 'Pozvánka je vytvořená. Zkopíruj odkaz a pošli ho.'
 const NOT_RESENT = 'E-mail se nepodařilo odeslat. Zkopíruj odkaz a pošli ho jinak.'
 const CANNOT_RESEND = 'Pozvánku už nejde poslat: je zrušená, vyčerpaná nebo nemá adresu.'
 
-const row = async (note: string) => (await screen.findByText(note)).closest('li')!
+const invitations = async () => (await screen.findByRole('heading', { name: 'Pozvánky' })).closest('section')!
+/** A reader can have the same name as an invitation, so the row is looked up among the invitations. */
+const row = async (note: string) => (await within(await invitations()).findByText(note)).closest('li')!
 const button = (scope: HTMLElement, name: string) => within(scope).getByRole('button', { name })
 const calls = (fetchMock: ReturnType<typeof open>, method: string, url: string) =>
   fetchMock.mock.calls.filter(([calledUrl, init]) => calledUrl === url && (init?.method ?? 'GET') === method)

@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { api, ApiError, type AdminInvite } from '../../api'
+import { buttonClass } from './buttonClass'
 import { ConfirmRow } from './ConfirmRow'
 import { isWorking, shortDate, stateLabel } from './inviteState'
 import { NoticeLine } from './NoticeLine'
 import { resendingResult, useAction } from './useAction'
 
-const buttonClass = 'border border-ink px-3 py-2 text-sm hover:bg-haze disabled:opacity-60'
 const CONFLICT = 409
 
 async function sendAgain(token: string) {

@@ -5,6 +5,7 @@ import { NotFound } from '../components/NotFound'
 import { asApiError } from '../useLoad'
 import { InviteForm } from './admin/InviteForm'
 import { InviteList } from './admin/InviteList'
+import { ReaderList } from './admin/ReaderList'
 
 const UNAUTHORIZED = 401
 
@@ -63,6 +64,7 @@ export function Admin() {
       </section>
       <section className="mt-16 border-t border-line pt-8">
         <h2 className="font-serif text-xl">Čtenáři</h2>
+        <ReaderList readers={lists.readers} invites={lists.invites} reload={reload} />
       </section>
     </div>
   )
