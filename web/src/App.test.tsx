@@ -17,6 +17,7 @@ test('overview lists events with verdict and ends', async () => {
   open('/', { 'GET /api/events': [200, [event]] })
   expect(await screen.findByRole('link', { name: event.title })).toBeTruthy()
   expect(screen.getByText('Sporné')).toBeTruthy()
+  expect(screen.getByText('Významnost 7 z 10')).toBeTruthy()
   expect(screen.getByRole('heading', { level: 2, name: 'Ekonomika' })).toBeTruthy()
   expect(screen.getByText(/To je vše podstatné/)).toBeTruthy()
 })

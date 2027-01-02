@@ -14,7 +14,7 @@ const events: EventSummary[] = Array.from({ length: EVENT_COUNT }, (_, index) =>
   title: `Zastupitelstvo schválilo opravu mostu číslo ${index + 1}`,
   summary: 'Práce začnou na jaře a potrvají do podzimu. Objízdná trasa povede přes sousední obec a autobusy budou jezdit podle upraveného řádu.',
   category: 'economy',
-  significance: 6,
+  significance: 6, sensationalism: 3, negativity: 5,
   sourceCount: 3,
   articleCount: 4,
   verdict: 'confirmed',

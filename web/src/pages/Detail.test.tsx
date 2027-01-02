@@ -56,3 +56,18 @@ test.each([[[]], [undefined]])('detail without keywords (%j) has no keyword row'
 
   expect(screen.queryByRole('list', { name: 'Klíčová slova' })).toBeNull()
 })
+
+test('detail explains the context before the claims', async () => {
+  await open({
+    ...event,
+    review: {
+      claims: [{ text: 'Komise si vyžádala dokumenty.', status: 'confirmed', sources: [] }],
+      context: 'Nařízení platí od roku 2024.', unknowns: 'Výsledek prověrky.', primarySourceUrl: null,
+      hypeScore: 2, confidence: 'high', sources: [], createdAt: '2027-01-04T05:10:00Z',
+    },
+  })
+
+  expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
+    'Souvislosti', 'Co je doložené a co ne', 'Co se zatím neví', 'Kdo o tom píše',
+  ])
+})

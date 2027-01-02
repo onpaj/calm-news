@@ -13,7 +13,7 @@ const event = (id: number, category: string): EventSummary => ({
   title: `Zastupitelstvo schválilo opravu mostu číslo ${id}`,
   summary: 'Práce začnou na jaře a potrvají do podzimu. Objízdná trasa povede přes sousední obec a autobusy budou jezdit podle upraveného řádu.',
   category,
-  significance: 6,
+  significance: 6, sensationalism: 3, negativity: 5,
   sourceCount: 3,
   articleCount: 4,
   verdict: 'confirmed',
