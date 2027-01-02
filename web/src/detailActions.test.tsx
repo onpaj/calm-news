@@ -76,6 +76,20 @@ test('detail steps through the events of the overview and ends at both ends', as
   expect(await title(second)).toBeTruthy()
 })
 
+test('event opened from the overview starts at its top', async () => {
+  open('/')
+  await openEvent(first)
+
+  expect(scrollTo).toHaveBeenLastCalledWith(0, 0)
+})
+
+test('event opened by address leaves scrolling to the browser', async () => {
+  open('/udalost/7')
+  await title(first)
+
+  expect(scrollTo).not.toHaveBeenCalled()
+})
+
 test('overview is one step back however many events were stepped through', async () => {
   const { listRequests } = open('/')
   await openEvent(first)
@@ -119,13 +133,43 @@ test('read event can be returned to unread in the detail', async () => {
   expect(sent('DELETE')).toHaveLength(1)
 })
 
+test('marking goes to the top of the next event, one step from the overview', async () => {
+  const { sent } = open('/', { 'PUT /api/events/7/read': [204, null] })
+  await openEvent(first)
+  await press('Přečteno')
+
+  await title(second)
+  expect(scrollTo).toHaveBeenLastCalledWith(0, 0)
+  expect(sent('PUT')).toHaveLength(1)
+  expect(screen.getByRole('button', { name: 'Přečteno' })).toBeTruthy()
+  await back()
+  expect(screen.getByRole('link', { name: second.title })).toBeTruthy()
+})
+
+test('marking the last event stays on it', async () => {
+  open('/', { 'PUT /api/events/9/read': [204, null] })
+  await openEvent(third)
+  await press('Přečteno')
+
+  expect(screen.getByRole('button', { name: 'Vrátit mezi nepřečtené' })).toBeTruthy()
+  expect(await title(third)).toBeTruthy()
+})
+
+test('returning an event to unread stays on it', async () => {
+  open('/', { 'GET /api/events/7': [200, { ...first, isRead: true }], 'DELETE /api/events/7/read': [204, null] })
+  await openEvent(first)
+  await press('Vrátit mezi nepřečtené')
+
+  expect(screen.getByRole('button', { name: 'Přečteno' })).toBeTruthy()
+  expect(await title(first)).toBeTruthy()
+})
+
 test('event marked in the detail is gone from the restored overview and its neighbours stay', async () => {
   const { listRequests } = open('/', { 'PUT /api/events/8/read': [204, null] })
   await openEvent(second)
   await press('Přečteno')
-  expect(screen.getByRole('link', { name: 'Předchozí' })).toBeTruthy()
-  await step('Další')
   await title(third)
+  expect(screen.getByRole('link', { name: 'Předchozí' })).toBeTruthy()
   await back()
 
   expect(screen.queryByRole('link', { name: second.title })).toBeNull()
@@ -134,7 +178,7 @@ test('event marked in the detail is gone from the restored overview and its neig
 })
 
 test('event returned to unread in the detail is in the overview again', async () => {
-  const { listRequests } = open('/', { 'PUT /api/events/7/read': [204, null], 'DELETE /api/events/7/read': [204, null] })
+  const { listRequests } = open('/', { 'GET /api/events': [200, [first]], 'PUT /api/events/7/read': [204, null], 'DELETE /api/events/7/read': [204, null] })
   await openEvent(first)
   await press('Přečteno')
   await press('Vrátit mezi nepřečtené')
@@ -145,7 +189,7 @@ test('event returned to unread in the detail is in the overview again', async ()
 })
 
 test('refused mark is taken back, says so and the overview loads again', async () => {
-  const { listRequests } = open('/', { 'PUT /api/events/7/read': [500, null] })
+  const { listRequests } = open('/', { 'GET /api/events': [200, [first]], 'PUT /api/events/7/read': [500, null] })
   await openEvent(first)
   await press('Přečteno')
 
@@ -161,6 +205,7 @@ test('mark refused only after returning brings the event back', async () => {
   open('/', { 'PUT /api/events/7/read': put.reply })
   await openEvent(first)
   await press('Přečteno')
+  await title(second)
   await back()
   expect(screen.queryByRole('link', { name: first.title })).toBeNull()
   await put.settle()
@@ -194,12 +239,11 @@ test('second refused mark leaves the event in the overview too', async () => {
   expect(await screen.findByRole('link', { name: first.title })).toBeTruthy()
 })
 
-test('mark refused after stepping on is announced at the next event, until the reader steps again', async () => {
+test('mark refused after going on is announced at the next event, until the reader steps again', async () => {
   const put = heldBack(500)
   open('/', { 'PUT /api/events/7/read': put.reply })
   await openEvent(first)
   await press('Přečteno')
-  await step('Další')
   await title(second)
   await put.settle()
 
@@ -213,7 +257,7 @@ test('mark refused after stepping on is announced at the next event, until the r
 test('mark and its return both refused after going back leave the event in the overview', async () => {
   const put = heldBack(500)
   const del = heldBack(500)
-  open('/', { 'PUT /api/events/7/read': put.reply, 'DELETE /api/events/7/read': del.reply })
+  open('/', { 'GET /api/events': [200, [first]], 'PUT /api/events/7/read': put.reply, 'DELETE /api/events/7/read': del.reply })
   await openEvent(first)
   await press('Přečteno')
   await press('Vrátit mezi nepřečtené')

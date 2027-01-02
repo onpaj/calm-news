@@ -1,5 +1,5 @@
-import { useMemo, type MouseEvent, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { useLayoutEffect, useMemo, type MouseEvent, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate, useNavigationType, useParams } from 'react-router'
 import { api, ApiError, type EventDetail } from '../api'
 import { DetailActions } from '../components/DetailActions'
 import { ExternalLink } from '../components/ExternalLink'
@@ -16,6 +16,11 @@ const NOTABLE_HYPE = 5
 
 export function Detail() {
   const { id = '' } = useParams()
+  const navigationType = useNavigationType()
+  // Going back and reloading are left to the browser, which knows the position.
+  useLayoutEffect(() => {
+    if (navigationType !== 'POP') window.scrollTo(0, 0)
+  }, [id, navigationType])
   const { data, error } = useLoad(id, () => api.event(id))
   const list = useMemo(() => data && [data], [data])
   // Here rather than in Event, so that a refusal is still announced after stepping to another event.
@@ -43,6 +48,7 @@ function Event({ event, read }: { event: EventDetail; read: ReturnType<typeof us
         </Link>{' '}
         / {CATEGORIES[event.category] ?? 'Ostatní'}
       </p>
+      <DetailActions event={event} failedId={read.failedId} onToggleRead={() => read.toggle(event)} onStep={read.dismissFailure} />
       <h1 className="mt-4 font-serif text-3xl leading-tight text-balance sm:text-4xl">{event.title}</h1>
       <div className="mt-5 flex items-start gap-3">
         <Moon verdict={event.verdict} size={28} />
@@ -91,7 +97,6 @@ function Event({ event, read }: { event: EventDetail; read: ReturnType<typeof us
         </ul>
       </Section>
       {review && <p className="mt-10 text-sm text-slate">Shrnutí a ověření napsal jazykový model {shortTime(review.createdAt)}. Může se mýlit, proto jsou u tvrzení odkazy.</p>}
-      <DetailActions event={event} failedId={read.failedId} onToggleRead={() => read.toggle(event)} onStep={read.dismissFailure} />
     </article>
   )
 }

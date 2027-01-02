@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import type { EventDetail } from '../api'
 import { neighbours, type FromOverview } from '../eventOrder'
 import { readLabel } from '../labels'
@@ -12,40 +12,49 @@ interface DetailActionsProps {
   /** The event whose last change was refused; the reader may have stepped away from it. */
   failedId: number | undefined
   onToggleRead: () => void
+  /** The reader is going to another event. */
   onStep: () => void
 }
 
-/** Stays at the bottom of the window, so that a long event need not be scrolled through. */
+/** Above the title, so that the buttons stay in the same place from event to event. */
 export function DetailActions({ event, failedId, onToggleRead, onStep }: DetailActionsProps) {
   const state = useLocation().state as Partial<FromOverview> | null
+  const navigate = useNavigate()
   const { previous, next } = neighbours(state?.order, event.id)
+  // An event just read is done with; one returned to unread is not.
+  const toggleRead = () => {
+    onToggleRead()
+    if (event.isRead || next === undefined) return
+    onStep()
+    void navigate(pathOf(next), { replace: true, state })
+  }
   return (
-    <div data-bottom-bar className="sticky bottom-0 z-10 mt-10 border-t border-line bg-mist text-sm">
-      {failedId !== undefined && (
-        <p role="alert" className="pt-3 text-center text-rust">
-          {failedId === event.id ? 'Nepodařilo se to uložit. Zkus to znovu.' : 'Změnu u jiné události se nepodařilo uložit.'}
-        </p>
-      )}
+    <div className="mt-2 border-b border-line text-sm">
       <div className="grid grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center gap-3">
         <span>{previous !== undefined && <Step to={previous} state={state} label="Předchozí" onStep={onStep} />}</span>
-        <button type="button" onClick={onToggleRead} className={`cursor-pointer ${linkClass}`}>
+        <button type="button" onClick={toggleRead} className={`cursor-pointer ${linkClass}`}>
           {readLabel(event.isRead)}
         </button>
         <span className="text-right">{next !== undefined && <Step to={next} state={state} label="Další" onStep={onStep} />}</span>
       </div>
+      {failedId !== undefined && (
+        <p role="alert" className="pb-3 text-center text-rust">
+          {failedId === event.id ? 'Nepodařilo se to uložit. Zkus to znovu.' : 'Změnu u jiné události se nepodařilo uložit.'}
+        </p>
+      )}
     </div>
   )
 }
 
+const pathOf = (id: number) => `/udalost/${id}`
+
 /** Replaces the history entry, so that the overview stays one step back. */
 function Step({ to, state, label, onStep }: { to: number; state: unknown; label: string; onStep: () => void }) {
   const leave = (click: MouseEvent) => {
-    if (!isPlainClick(click)) return
-    onStep()
-    window.scrollTo(0, 0)
+    if (isPlainClick(click)) onStep()
   }
   return (
-    <Link to={`/udalost/${to}`} replace state={state} onClick={leave} className={`inline-block ${linkClass}`}>
+    <Link to={pathOf(to)} replace state={state} onClick={leave} className={`inline-block ${linkClass}`}>
       {label}
     </Link>
   )

@@ -40,7 +40,6 @@ const readButton = (page: Page) => page.getByRole('button', { name: 'Přečteno'
 const unreadButton = (page: Page) => page.getByRole('button', { name: 'Vrátit mezi nepřečtené' })
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY)
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-const scrollToEnd = (page: Page) => page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
 
 /** A server that remembers the read marks. */
 async function mock(page: Page) {
@@ -68,19 +67,18 @@ async function openFromOverview(page: Page) {
   await page.goto('/')
   await eventLink(page, OPENED_ID).scrollIntoViewIfNeeded()
   const leftAt = await scrollY(page)
-  await eventLink(page, OPENED_ID).click()
+  // Playwright's own click may scroll once more, after the position was noted.
+  await eventLink(page, OPENED_ID).evaluate((link: HTMLElement) => link.click())
   await expect(detailTitle(page, OPENED_ID)).toBeVisible()
   return leftAt
 }
 
-test('event marked as read and stepped away from is gone when the reader returns to the same place', async ({ page }) => {
+test('marking goes to the next event and the marked one is gone when the reader returns to the same place', async ({ page }) => {
   const leftAt = await openFromOverview(page)
   expect(leftAt).toBeGreaterThan(0)
   await step(page, 'Další').click()
   await expect(detailTitle(page, OPENED_ID + 1)).toBeVisible()
   await readButton(page).click()
-  await expect(unreadButton(page)).toBeVisible()
-  await step(page, 'Další').click()
   await expect(detailTitle(page, OPENED_ID + 2)).toBeVisible()
 
   await page.goBack()
@@ -91,20 +89,14 @@ test('event marked as read and stepped away from is gone when the reader returns
   await expect.poll(async () => Math.abs((await scrollY(page)) - leftAt)).toBeLessThanOrEqual(SCROLL_TOLERANCE_PX)
 })
 
-test('next event starts at its top even from the end of the previous one', async ({ page }) => {
-  await openFromOverview(page)
-  await scrollToEnd(page)
-  expect(await scrollY(page)).toBeGreaterThan(0)
-  await step(page, 'Další').click()
-  await expect(detailTitle(page, OPENED_ID + 1)).toBeInViewport()
-  expect(await scrollY(page)).toBe(0)
-})
-
 test('mark and neighbours survive a reload', async ({ page }) => {
   await openFromOverview(page)
   const saved = page.waitForResponse((response) => response.url().endsWith('/read'))
   await readButton(page).click()
   await saved
+  await expect(detailTitle(page, OPENED_ID + 1)).toBeVisible()
+  await step(page, 'Předchozí').click()
+  await expect(detailTitle(page, OPENED_ID)).toBeVisible()
   await page.reload()
 
   await expect(unreadButton(page)).toBeVisible()
@@ -112,35 +104,25 @@ test('mark and neighbours survive a reload', async ({ page }) => {
   await expect(detailTitle(page, OPENED_ID - 1)).toBeVisible()
 })
 
-test('bar is within reach at the top of the event and covers nothing at its end', async ({ page }, info) => {
+test('actions are above the title and in the same place at the next event', async ({ page }, info) => {
+  // Otherwise positions would be measured while the event is still rising into place.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await openFromOverview(page)
-  await page.evaluate(() => window.scrollTo(0, 0))
-  await expect(readButton(page)).toBeInViewport({ ratio: 1 })
+  await expect.poll(() => scrollY(page)).toBe(0)
+  const before = (await readButton(page).boundingBox())!
+  const title = (await detailTitle(page, OPENED_ID).boundingBox())!
+  expect(before.y + before.height).toBeLessThanOrEqual(title.y)
   await expect(step(page, 'Předchozí')).toBeInViewport({ ratio: 1 })
   await expect(step(page, 'Další')).toBeInViewport({ ratio: 1 })
-  await page.screenshot({ path: info.outputPath('detail-nahore.png') })
+  await page.screenshot({ path: info.outputPath('detail-neprecteno.png') })
+
+  await readButton(page).click()
+  await expect(detailTitle(page, OPENED_ID + 1)).toBeVisible()
+  expect(await readButton(page).boundingBox()).toEqual(before)
 
   // The longer label is the one that could make the page too wide.
-  await readButton(page).click()
+  await step(page, 'Předchozí').click()
   await expect(unreadButton(page)).toBeInViewport({ ratio: 1 })
   expect(await overflow(page)).toBeLessThanOrEqual(0)
-  await scrollToEnd(page)
-  const note = (await page.getByText(/^Shrnutí a ověření napsal/).boundingBox())!
-  const button = (await unreadButton(page).boundingBox())!
-  expect(note.y + note.height).toBeLessThanOrEqual(button.y)
-  await page.screenshot({ path: info.outputPath('detail-dole.png') })
-})
-
-test('bar does not cover a link reached by the keyboard', async ({ page }) => {
-  await openFromOverview(page)
-  await page.evaluate(() => window.scrollTo(0, 0))
-  const sources = page.getByRole('main').getByRole('link', { name: 'example.cz' })
-  await sources.first().focus()
-  for (let index = 1; index < (await sources.count()); index++) {
-    await page.keyboard.press('Tab')
-    await expect(sources.nth(index)).toBeFocused()
-    const link = (await sources.nth(index).boundingBox())!
-    const button = (await readButton(page).boundingBox())!
-    expect(link.y + link.height).toBeLessThanOrEqual(button.y)
-  }
+  await page.screenshot({ path: info.outputPath('detail-precteno.png') })
 })
