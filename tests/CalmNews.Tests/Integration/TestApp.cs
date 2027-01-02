@@ -85,7 +85,7 @@ public sealed class TestApp(Postgres postgres, IReadOnlyDictionary<string, strin
 }
 
 /// <param name="Event">Name of the event, or null when the entry has none.</param>
-public sealed record LogEntry(LogLevel Level, string? Event, string Message);
+public sealed record LogEntry(LogLevel Level, string? Event, string Message, bool HasException);
 
 internal sealed class LogCapture : ILoggerProvider, ILogger
 {
@@ -100,7 +100,7 @@ internal sealed class LogCapture : ILoggerProvider, ILogger
     public bool IsEnabled(LogLevel logLevel) => true;
 
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-        _entries.Enqueue(new LogEntry(logLevel, eventId.Name, formatter(state, exception)));
+        _entries.Enqueue(new LogEntry(logLevel, eventId.Name, formatter(state, exception), exception is not null));
 
     public void Dispose()
     {

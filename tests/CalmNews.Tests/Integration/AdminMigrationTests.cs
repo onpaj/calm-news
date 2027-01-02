@@ -47,6 +47,21 @@ public sealed class AdminMigrationTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task Deleted_invitation_row_leaves_its_profile_without_an_origin()
+    {
+        await using var db = NewContext();
+        await db.Database.MigrateAsync(Ct);
+        db.Invites.Add(new Invite { Token = "pozvanka" });
+        db.Profiles.Add(new Profile { Id = Guid.NewGuid(), InviteToken = "pozvanka" });
+        await db.SaveChangesAsync(Ct);
+
+        await db.Invites.ExecuteDeleteAsync(Ct);
+
+        var profile = await db.Profiles.AsNoTracking().SingleAsync(Ct);
+        Assert.Null(profile.InviteToken);
+    }
+
+    [Fact]
     public async Task New_profile_gets_an_admin_id_of_its_own()
     {
         await using var db = NewContext();

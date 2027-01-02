@@ -130,6 +130,7 @@ public sealed class InviteAdminTests(Postgres postgres) : IAsyncDisposable
         Assert.Contains(nameof(InvalidOperationException), warning.Message);
         Assert.Contains("[address]", warning.Message);
         Assert.DoesNotContain(Token(invite), warning.Message);
+        Assert.False(warning.HasException);
         Assert.DoesNotContain(_app.Logs, l => l.Message.Contains(Address, StringComparison.OrdinalIgnoreCase));
     }
 
