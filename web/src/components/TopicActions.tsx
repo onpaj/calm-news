@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type MouseEvent } from 'react'
 import { api, type Direction, type EventSummary, type TopicLevel } from '../api'
 import { ACTIONS_CONTROL } from './useSwipe'
 import { useTopicFocus } from './useTopicFocus'
@@ -7,6 +7,11 @@ import { useTopicFocus } from './useTopicFocus'
 const META_BUTTON_CLASS = 'relative z-10 cursor-pointer py-1 text-ink underline decoration-line underline-offset-4 hover:decoration-ink'
 
 const DONE_PREFIXES: Record<Direction, string> = { more: 'Příště více', less: 'Příště méně' }
+
+/** Ignores the later clicks of a double click: they can land on a control that has only just replaced the one clicked. */
+const onFirstClick = (action: () => void) => (click: MouseEvent) => {
+  if (click.detail <= 1) action()
+}
 
 /** With more topics than this the confirmation names only the first few. */
 const MAX_LISTED_TOPICS = 3
@@ -114,8 +119,11 @@ export function TopicActions({ actions, hasButtons }: TopicActionsProps) {
   const hasFailed = state.step === 'failed' || (isDone && state.hasUndoFailed)
   const button = { type: 'button', 'aria-describedby': titleId, className: META_BUTTON_CLASS } as const
 
+  // The whole row of buttons lies above the stretched link: the second click of a double click hits what replaced them.
+  const rowClass = hasButtons ? 'relative z-10 mt-3 min-h-8 items-center text-sm' : 'items-baseline'
+
   return (
-    <div ref={focus.row} className={`flex min-w-0 flex-wrap gap-x-4 ${hasButtons ? 'mt-3 min-h-8 items-center text-sm' : 'items-baseline'}`}>
+    <div ref={focus.row} className={`flex min-w-0 flex-wrap gap-x-4 ${rowClass}`}>
       {hasFailed && (
         <p role="alert" className="w-full text-rust">
           Nepodařilo se to uložit. Zkus to znovu.
@@ -126,7 +134,7 @@ export function TopicActions({ actions, hasButtons }: TopicActionsProps) {
         {isDone && `${DONE_PREFIXES[state.direction]}: ${topicList(state.keywords)}.`}
       </p>
       {isDone && (
-        <button {...button} ref={focus.back} onClick={undo}>
+        <button {...button} ref={focus.back} onClick={onFirstClick(undo)}>
           Zpět
         </button>
       )}
@@ -156,7 +164,7 @@ function TopicButtons({ actions: { titleId, topics, lastDirection, focus, choose
           type="button"
           title={topics.join(', ')}
           aria-describedby={titleId}
-          onClick={() => choose(direction)}
+          onClick={onFirstClick(() => choose(direction))}
           className="relative z-10 flex cursor-pointer items-center gap-1.5 border border-line py-1 pr-2.5 pl-2 text-slate hover:border-deep hover:text-deep"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">

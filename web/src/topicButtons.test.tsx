@@ -1,5 +1,5 @@
 // "More" and "less" with a mouse, where they are buttons under the event. The touch form is in topics.test.tsx.
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 import { drag, event, open, stubPointer, type Reply } from './testSupport'
@@ -78,6 +78,17 @@ test('a double click sends one request', async () => {
   const fetchMock = openTopics({ [PREFER]: () => new Promise(() => {}) })
   await userEvent.dblClick(await findButton(LESS))
   expect(posts(fetchMock)).toEqual(['less'])
+})
+
+test('the second click of a double click does not use the control that has just appeared', async () => {
+  const fetchMock = openTopics()
+  await userEvent.click(await findButton(LESS))
+  fireEvent.click(await findButton('Zpět'), { detail: 2 })
+  expect(posts(fetchMock)).toEqual(['less'])
+
+  fireEvent.click(button('Zpět'), { detail: 1 })
+  fireEvent.click(await findButton(MORE), { detail: 2 })
+  expect(posts(fetchMock)).toEqual(['less', 'more'])
 })
 
 test('a finger on a device with a mouse opens no strip beside the buttons', async () => {

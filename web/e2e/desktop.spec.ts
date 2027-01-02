@@ -178,3 +178,24 @@ test('more and less are buttons under the event, and the confirmation takes thei
   await article.getByRole('button', { name: 'Zpět' }).click()
   await expect(less).toBeVisible()
 })
+
+test('a double click on more or less does not open the event', async ({ page }) => {
+  const topics = ['hokej', 'sparta praha']
+  const [withTopics, ...others] = allCategories
+  await page.route((url) => url.pathname.endsWith('/preference'), (route) =>
+    route.fulfill({ json: topics.map((keyword) => ({ keyword, level: -1 })) }),
+  )
+  await open(page, [{ ...withTopics!, topics }, ...others])
+  const article = page.getByRole('article').first()
+  const confirmation = article.getByText('Příště méně: hokej, sparta praha.')
+  await article.getByRole('button', { name: 'Méně takových' }).click()
+  await expect(confirmation).toBeVisible()
+
+  // The second click, at the same place, when the confirmation is already there.
+  await page.mouse.down({ clickCount: 2 })
+  await page.mouse.up({ clickCount: 2 })
+  // Opening the event would take a moment.
+  await page.waitForTimeout(300)
+  await expect(page).toHaveURL('/')
+  await expect(confirmation).toBeVisible()
+})
