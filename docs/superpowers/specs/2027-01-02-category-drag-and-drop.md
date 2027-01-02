@@ -33,7 +33,13 @@ Nothing of the drag and drop is built. What exists:
 - `CATEGORIES_HELP` no longer mentions arrows.
 - The tests listed above move to the new interaction.
 
-How a row is grabbed, and the keyboard alternative, are under Open questions.
+- Each row ends with a handle (⠿, at least 44 px) where the arrows were. Only the handle starts a drag, so
+  touch scrolling and the weight select keep working in the rest of the row.
+- The handle is a button. With the keyboard it picks the row up, moves it with the arrow keys and drops
+  it; the new position is announced in Czech.
+- Pressing the handle without dragging opens a small menu: one place up, one place down, to the top, to
+  the bottom. Moves that would do nothing are disabled.
+- Dragging uses `@dnd-kit/core` and `@dnd-kit/sortable`.
 
 ## Decisions
 
@@ -42,9 +48,18 @@ How a row is grabbed, and the keyboard alternative, are under Open questions.
   `2027-01-01-category-sections-design.md` and the same line in the plan
   `docs/superpowers/plans/2027-01-01-category-sections.md`.
 
+- The owner chose on 2027-01-02: the keyboard and a menu on the handle as the alternative to dragging
+  (WCAG 2.5.7), a handle on the right, and the stable dnd-kit.
+
 ## Rejected options
 
-None discussed.
+- **Keyboard alternative without the menu:** leaves out pointer users who cannot drag.
+- **Dragging only:** keyboard and screen-reader users would lose reordering.
+- **Dragging the whole row:** needs a long press on touch screens and an exception for the select.
+- **Own pointer code:** dragging, edge scrolling, keyboard moves and announcements would be ours to
+  maintain.
+- **`@dnd-kit/react` 0.5.4:** still 0.x and about 39 kB gzipped, against about 15 kB for the stable
+  packages. The stable ones were last released in December 2024; their peer range allows React 19.
 
 ## Constraints
 
@@ -54,18 +69,8 @@ None discussed.
 
 ## Open questions
 
-The owner has not discussed these. All of them, and the suggestions, come from the author of this spec.
-
-- **Without dragging:** removing the arrows leaves keyboard and screen-reader users, and people who
-  cannot drag, with no way to reorder. Suggestion: a focusable handle that also moves the row with the
-  arrow keys and announces the new position. That alone does not cover a pointer user who cannot drag
-  (WCAG 2.5.7).
-- **What is dragged:** a handle on the right, where the arrows are, or the whole row. Suggestion: a
-  handle, so that touch scrolling and the weight select keep working.
-- **Library or own code:** suggestion: compare a maintained sortable library (such as dnd-kit) with a
-  small pointer-event implementation, checking React 19 support and bundle size. Native HTML
-  drag and drop is a poor fit because of its touch support.
+None.
 
 ## Next step
 
-Settle the open questions with the owner, then write a failing test for reordering in Settings.
+Write a failing test for reordering in Settings.
