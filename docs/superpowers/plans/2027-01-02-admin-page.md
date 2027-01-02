@@ -67,15 +67,15 @@ migration `AdminPage` with `dotnet ef migrations add AdminPage --project src/Cal
   `HasDefaultValueSql`, unique index), `Profile.InviteToken` (`string?`, foreign key to `Invite.Token`,
   `OnDelete(DeleteBehavior.SetNull)`, no navigation property needed).
 
-- [ ] Failing test `Migration_gives_existing_profiles_distinct_admin_ids_and_no_origin`: a `CalmDbContext`
+- [x] Failing test `Migration_gives_existing_profiles_distinct_admin_ids_and_no_origin`: a `CalmDbContext`
       on `postgres.NewDatabase()`; `IMigrator.MigrateAsync("TopicPreferences")`; insert two profiles and
       one invitation with raw SQL; `Database.MigrateAsync()`; assert two different non-empty `AdminId`s,
       `IsAdmin == false`, `InviteToken == null`, and the invitation has `Email == null`,
       `SentAt == null`.
-- [ ] Failing test `New_profile_gets_an_admin_id_of_its_own`: add two profiles through EF without setting
+- [x] Failing test `New_profile_gets_an_admin_id_of_its_own`: add two profiles through EF without setting
       `AdminId`; both are non-empty and differ.
-- [ ] Implement, generate the migration, check that it contains no data loss warning, run the tests.
-- [ ] `dotnet format`, whole backend suite green, commit `feat: store the origin of profiles and the address of invitations`.
+- [x] Implement, generate the migration, check that it contains no data loss warning, run the tests.
+- [x] `dotnet format`, whole backend suite green, commit `feat: store the origin of profiles and the address of invitations`.
 
 ## Task 2: Access
 
@@ -98,7 +98,7 @@ helpers to `tests/CalmNews.Tests/Integration/ApiCalls.cs`.
   `Task<(HttpClient Client, string Key)> CookieAdminAsync(TestApp app)` (a reader made admin through
   the PUT), `const string AdminRoutes` data for the access matrix.
 
-- [ ] Failing tests in `AdminAccessTests` (a `[Theory]` over every admin route that exists; later tasks
+- [x] Failing tests in `AdminAccessTests` (a `[Theory]` over every admin route that exists; later tasks
       add their routes to the same data):
   - `Admin_cookie_and_admin_key_get_in`: not 401 with either.
   - `Reader_cookie_bearer_token_and_nobody_stay_out`: 401 for an ordinary reader's cookie; for an
@@ -110,8 +110,8 @@ helpers to `tests/CalmNews.Tests/Integration/ApiCalls.cs`.
   - `Profile_says_whether_it_is_admin_and_cannot_make_itself_one`: `GET /api/profile` has
     `isAdmin: false`; `PUT /api/profile` with `isAdmin: true` leaves it false; after the admin PUT it
     is true.
-- [ ] Implement; run `AdminAccessTests` and `ApiTests`.
-- [ ] Commit `feat: let an admin profile use the admin endpoints`.
+- [x] Implement; run `AdminAccessTests` and `ApiTests`.
+- [x] Commit `feat: let an admin profile use the admin endpoints`.
 
 ## Task 3: Invitations
 
@@ -149,9 +149,9 @@ check), `Dtos.cs`, `ServiceRegistration.cs`, `Program.cs` (map); tests
 - Accepting (`POST /api/invites/{token}/accept`): in one transaction, the existing conditional update
   also sets `Email` to null, and the new profile gets `InviteToken = token`.
 
-- [ ] Failing `InviteEmailTests`: subject; both parts contain `https://calm.test/pozvanka/abc` and the
+- [x] Failing `InviteEmailTests`: subject; both parts contain `https://calm.test/pozvanka/abc` and the
       two sentences; HTML has the link as `href`.
-- [ ] Failing `InviteAdminTests` (fake sender `World`, `World.IsEmailDown`, `_app.Logs`):
+- [x] Failing `InviteAdminTests` (fake sender `World`, `World.IsEmailDown`, `_app.Logs`):
   - `Invitation_without_an_address_sends_nothing`: no e-mail, `isSent` absent, `email` and `sentAt` null.
   - `Invitation_with_an_address_is_sent_there_with_its_link`: one message to `petr@example.cz`, its
     text contains the `url` of the answer; `isSent: true`; `sentAt` equals `World.Now`.
@@ -169,8 +169,8 @@ check), `Dtos.cs`, `ServiceRegistration.cs`, `Program.cs` (map); tests
   - `Accepting_records_where_the_reader_came_from`: the profile's `InviteToken` in the database; a reader
     who opens the link again keeps the profile and does not use the invitation a second time.
   - `Old_script_still_gets_token_and_url`: `{ "note": "x" }` with the key → `token`, `url`.
-- [ ] Implement; run `InviteAdminTests`, `InviteEmailTests`, `AdminAccessTests`, `ApiTests`.
-- [ ] Commit `feat: list invitations and send them by e-mail`.
+- [x] Implement; run `InviteAdminTests`, `InviteEmailTests`, `AdminAccessTests`, `ApiTests`.
+- [x] Commit `feat: list invitations and send them by e-mail`.
 
 ## Task 4: Readers
 
@@ -188,7 +188,7 @@ test `tests/CalmNews.Tests/Integration/ReaderAdminTests.cs`; add the routes to t
   not revoked, set `RevokedAt` and clear `Email`; remove the profile as `DELETE /api/profile` does
   (cascades take reads, topic preferences and digests).
 
-- [ ] Failing `ReaderAdminTests`:
+- [x] Failing `ReaderAdminTests`:
   - `Readers_are_listed_with_their_origin_and_without_their_keys`: a reader from an invitation with the
     note `Petr`, a profile inserted without an invitation, and an admin → `inviteNote`, `inviteToken`
     null for the second, `isAdmin`, names; the raw text of the answer contains none of the access keys
@@ -202,8 +202,8 @@ test `tests/CalmNews.Tests/Integration/ReaderAdminTests.cs`; add the routes to t
   - `Admin_cannot_be_removed`: 409, the profile stays.
   - `Unknown_or_malformed_reader_is_not_found` (`[Theory]`: a random UUID, `abc`): 404; removing the
     same reader twice → 204 then 404.
-- [ ] Implement; whole backend suite and `dotnet format --verify-no-changes` green.
-- [ ] Commit `feat: list and remove readers`.
+- [x] Implement; whole backend suite and `dotnet format --verify-no-changes` green.
+- [x] Commit `feat: list and remove readers`.
 
 ## Task 5: Page with invitations
 
@@ -248,8 +248,8 @@ unless one of its tests breaks.
   `Zrušit` opens `ConfirmRow` with `Pozvánka přestane platit. Kdo ji už použil, čte dál.` and
   `Opravdu zrušit`. Rows wrap into lines on a phone (`flex-wrap`), within the look of Settings.
 
-- [ ] Failing `inviteState.test.ts`: the four states and labels, with and without an address, 5/5.
-- [ ] Failing `admin.test.tsx` (with `open` from `testSupport.tsx`):
+- [x] Failing `inviteState.test.ts`: the four states and labels, with and without an address, 5/5.
+- [x] Failing `admin.test.tsx` (with `open` from `testSupport.tsx`):
   - `link to the admin page shows only to an admin` (profile with and without `isAdmin`, and a 401).
   - `admin page does not exist for a reader`: both lists 401 → `Tahle stránka neexistuje.`
   - `invitations show their states`: the four rows of the sketch in the spec, and that a revoked or
@@ -262,8 +262,8 @@ unless one of its tests breaks.
   - `revoking asks first`: `Ponechat` sends nothing, `Opravdu zrušit` sends the DELETE.
   - `double click sends one request` for `Pozvat` and `Poslat znovu` (answer held open).
   - `action after losing admin rights shows an error`: POST answers 401 → an alert line, the rows stay.
-- [ ] Implement; `npm test` and `npm run build` green.
-- [ ] Commit `feat: admin page with invitations`.
+- [x] Implement; `npm test` and `npm run build` green.
+- [x] Commit `feat: admin page with invitations`.
 
 ## Task 6: Readers on the page
 
@@ -281,20 +281,20 @@ checkbox `Zrušit i pozvánku`, ticked, and, when other readers share the invita
 when the checkbox is shown and ticked. A 409 or another failure shows `Odebrání se nepovedlo.` in the
 row.
 
-- [ ] Failing tests: `readers show where they came from` (the three rows of the sketch, no button for
+- [x] Failing tests: `readers show where they came from` (the three rows of the sketch, no button for
       the admin); `removing asks first and revokes the invitation by default`;
       `unticking keeps the invitation`; `checkbox is missing when the invitation no longer works`
       (revoked, exhausted, unknown origin); `others from the same invitation are counted`;
       `failed removal says so`; `double click removes once`.
-- [ ] Implement; `npm test` and `npm run build` green.
-- [ ] Commit `feat: readers on the admin page`.
+- [x] Implement; `npm test` and `npm run build` green.
+- [x] Commit `feat: readers on the admin page`.
 
 ## Task 7: End to end and documentation
 
 **Files:** create `web/e2e/admin.spec.ts`; modify `docs/operations.md` (and `README.md` or
 `docs/infrastructure.html` only where they describe invitations or the admin key).
 
-- [ ] `admin.spec.ts`, one test, `admin invites a reader, sees them and removes them`: create an
+- [x] `admin.spec.ts`, one test, `admin invites a reader, sees them and removes them`: create an
       invitation with the key (as `reader.spec.ts` does) and accept it in `page`; read `accessKey` from
       `GET /api/profile` with `page.request`; `PUT /api/admin/admins` with the key; reload; follow
       `Správa`; create an invitation with a unique note (`e2e-admin-<timestamp>`) and no e-mail; take
@@ -305,12 +305,12 @@ row.
       the row is gone, the invitation reads `zrušeno`, and the second browser, reloaded, shows
       `Přehled je jen na pozvánku`. No horizontal scrolling and no console errors, as in
       `reader.spec.ts`. At the end clear the admin flag with the key. Runs in both projects.
-- [ ] Run it against `docker compose up --build` (see `docs/operations.md`; if port 5080 is taken, use a
+- [x] Run it against `docker compose up --build` (see `docs/operations.md`; if port 5080 is taken, use a
       compose override with another port and `E2E_URL`). Run the whole e2e suite once.
-- [ ] `docs/operations.md`, section Administration: the page at `/admin`; how to make a profile admin
+- [x] `docs/operations.md`, section Administration: the page at `/admin`; how to make a profile admin
       (`PUT /api/admin/admins` with the access key from Settings, in the body) and how to clear it; that
       the profile's device link, RSS address and MCP header are then admin credentials, to be kept like
       the admin key, and that a bearer token alone does not open the admin API; that "odesláno" means
       accepted by Azure, not delivered, and the link can be copied; the new endpoints in the `curl`
       list. No real values.
-- [ ] Commit `test: cover the admin page end to end` and `docs: describe the admin page`.
+- [x] Commit `test: cover the admin page end to end` and `docs: describe the admin page`.

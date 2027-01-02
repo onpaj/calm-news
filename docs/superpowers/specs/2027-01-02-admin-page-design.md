@@ -1,6 +1,6 @@
 # Admin page for invitations and readers
 
-Date: 2027-01-02. Status: approved by the owner on 2027-01-02; the approach to building it and the
+Date: 2027-01-02. Status: built; approved by the owner on 2027-01-02; the approach to building it and the
 decisions under "Autonomous decisions" were added by the building agent the same day.
 
 ## Goal

@@ -35,7 +35,21 @@ CI checks that commits and the title of the pull request are conventional. With 
 
 ## Administration
 
-The admin key is in Key Vault:
+Invitations and readers are managed in the web app at `/admin`, which an admin profile reaches through "Správa" in the header. Everything else (sources, counts, usage, jobs) is only in the API, with the admin key.
+
+The page creates, lists and revokes invitations, and lists and removes readers. An invitation can be given an e-mail address and is then sent there. "odesláno" means that Azure accepted the e-mail, not that it was delivered: when it does not arrive, copy the link and send it another way.
+
+An invitation can be used five times, or until you revoke it. Whoever has already used it keeps their access. Removing a reader deletes their profile and settings, and by default also revokes their invitation. An admin cannot be removed; clear the flag first.
+
+### Admin profiles
+
+Only the admin key can make a profile an admin or clear it, not the page and not another admin. You need the access key of the profile: in Settings, "Ukázat odkazy" shows the link for another device, and the key is the part after `#`.
+
+From then on the profile's device link, RSS address and MCP `Authorization` header are admin credentials, because each of them contains the access key. Keep them like the admin key. The admin API accepts only the cookie of the admin profile or the admin key: a bearer token alone does not open it. If one of those values leaks, clear the flag. The profile keeps the same access key, so do not make it an admin again.
+
+### With the admin key
+
+The key is in Key Vault:
 
 ```sh
 VAULT=$(az keyvault list -g rg-calmnews --query '[0].name' -o tsv)
@@ -44,12 +58,20 @@ KEY=$(az keyvault secret show --vault-name "$VAULT" --name Admin--Key --query va
 
 curl -H "X-Admin-Key: $KEY" "$URL/api/admin/status"                       # sources, counts, usage
 curl -X POST -H "X-Admin-Key: $KEY" "$URL/api/admin/jobs/collect"         # run now: collect, review, digest, retention
-curl -X POST -H "X-Admin-Key: $KEY" -H 'Content-Type: application/json' \
-  -d '{"note":"for whom"}' "$URL/api/admin/invites"                       # new invitation
-curl -X DELETE -H "X-Admin-Key: $KEY" "$URL/api/admin/invites/TOKEN"      # revoke an invitation
-```
 
-An invitation can be used five times, or until you revoke it. Whoever has already used it keeps their access.
+curl -X PUT -H "X-Admin-Key: $KEY" -H 'Content-Type: application/json' \
+  -d '{"accessKey":"ACCESS_KEY","isAdmin":true}' "$URL/api/admin/admins"  # make a profile admin, false clears it
+
+curl -H "X-Admin-Key: $KEY" "$URL/api/admin/invites"                      # list invitations
+curl -X POST -H "X-Admin-Key: $KEY" -H 'Content-Type: application/json' \
+  -d '{"note":"for whom"}' "$URL/api/admin/invites"                       # new invitation, "email" also sends it
+curl -X POST -H "X-Admin-Key: $KEY" "$URL/api/admin/invites/TOKEN/send"   # send it again
+curl -X DELETE -H "X-Admin-Key: $KEY" "$URL/api/admin/invites/TOKEN"      # revoke it
+
+curl -H "X-Admin-Key: $KEY" "$URL/api/admin/profiles"                     # list readers
+curl -X DELETE -H "X-Admin-Key: $KEY" \
+  "$URL/api/admin/profiles/ADMIN_ID?revokeInvite=true"                    # remove a reader, ADMIN_ID from the list
+```
 
 ## Local worker
 
